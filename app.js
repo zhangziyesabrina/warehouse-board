@@ -11,7 +11,7 @@ const ui={zone:'WA',aisle:0,pick:'',limit:20};
 const tid=m=>m.sku+'_'+m.from, ticked=m=>ticks[tid(m)]?.snap===snap.id, real=m=>ticked(m)?ticks[tid(m)].n??m.q:m.q;
 const fin=j=>j.left.length>0&&j.left.every(ticked), held=r=>{const d=diffs[r[1]+'_'+r[0]];return d&&d.snap!==snap.id};
 let mine=[];try{mine=JSON.parse(localStorage.getItem('mine'))||[]}catch(e){}
-const isMine=m=>mine.includes(tid(m)+'@'+snap.id), busy=j=>j.left.some(ticked)&&!fin(j)&&!j.left.some(m=>ticked(m)&&isMine(m));
+const isMine=m=>mine.includes(tid(m)+'@'+ticks[tid(m)]?.at), busy=j=>j.left.some(ticked)&&!fin(j)&&!j.left.some(m=>ticked(m)&&isMine(m));
 
 /* ---------- 计算 ---------- */
 function grid(){ // 库位骨架：初始导出和当前导出里出现过的库位合并推算
@@ -125,7 +125,7 @@ function racks(){
   document.querySelector('.shelfw').scrollLeft=same?old[0]||0:0;
   ui.drawn=name;pick();
 }
-function show(id,jump){const p=parse(id);if(!p)return;ui.zone=p.z;ui.aisle=p.a;ui.pick=id;if(jump&&location.hash!=='#inbound'){ui.see=1;location.hash='inbound';return}racks();see()}
+function show(id,jump){const p=parse(id);if(!p)return;ui.zone=p.z;ui.aisle=p.a;ui.pick=id;if(jump&&!/^#inbound(&|$)/.test(location.hash)){ui.see=1;location.hash='inbound';return}racks();see()}
 function see(){const c=document.querySelector('.cell.on');if(!c)return;const w=c.closest('.shelfw');w.scrollLeft+=c.getBoundingClientRect().left-w.getBoundingClientRect().left-w.clientWidth/2;c.scrollIntoView({block:'center',inline:'nearest'})}
 function inbound(){racks();if(ui.see){ui.see=0;requestAnimationFrame(see)}}
 function pick(){
@@ -187,14 +187,14 @@ function notes(){
   $('nZ').textContent=`${cfg.z?'S、T、U、Z':'S、T、U'} 大库位里已经有同款库存。${cfg.z?'Z 区目前算大库位。':'Z 区目前不算大库位，可以在“移库”页勾选。'}`;
   $('nCk').textContent=`有 ${F(sum(ZONES,'check'))} 个库位待核实，没有算进空位。某一层有货的不到六成，或者小库位里某个编号整列都没有记录，就先列为待核实，主要在 WB 第 1 层。`;
 }
-function route(){const v=['overview','inbound','transfer','outbound','notes'].includes(location.hash.slice(1))?location.hash.slice(1):'overview';
+function route(){const v=['overview','inbound','transfer','outbound','notes'].includes(location.hash.slice(1).split('&')[0])?location.hash.slice(1).split('&')[0]:'overview';
   for(const a of document.querySelectorAll('nav a')){const on=a.hash==='#'+v;if(on)a.parentNode.scrollLeft=a.offsetLeft-a.parentNode.offsetLeft-40;on?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')}
   const rb=$('rackBox'),home=v==='overview'?$('rackHere'):$('v-inbound');if(rb.parentNode!==home)home.append(rb);
   for(const k of ['overview','inbound','transfer','outbound','notes'])$('v-'+k).hidden=k!==v;return v}
 function render(){if(!M)return;({overview,inbound,transfer,outbound,notes})[route()]();
   const old=snap.at?Date.now()-snap.at>864e5:Date.now()-new Date(2026,11,27)>2*864e5;
   $('asof').textContent=!snap.at&&!snap.rows.length?'正在读取库存…':`库存数据：${snap.label}${old&&snap.at?'，已超过一天，请更新':''}${live?'':'，改动暂时只在本机显示'}`}
-const redo=()=>{if(base){build();render()}};
+const redo=()=>{if(base&&(snap.at||WH.none)){build();render()}};
 function say(t,go){$('msgT').textContent=t;$('msgGo').hidden=!go;$('msg').hidden=false}
 
 /* ---------- 保存（大家看到同一份） ---------- */
@@ -208,7 +208,7 @@ let tt;function toast(t,undo){$('toastT').textContent=t;ui.undo=undo;$('toastU')
 const lineOf=k=>{for(const j of M.jobs)for(const m of j.left)if(tid(m)===k)return{j,m}};
 function done(list,n){ // list: [{j,m}]；n 是实际件数，不填就是和系统一样
   for(const {j,m} of list){const k=tid(m),t={sku:m.sku,from:m.from,snap:snap.id,at:Date.now()};if(n!=null&&n!==m.q)t.n=n;
-    ticks[k]=t;save('ticks/'+k,t);mine=[...mine.filter(x=>!x.startsWith(k+'@')),k+'@'+snap.id].slice(-400);
+    ticks[k]=t;save('ticks/'+k,t);mine=[...mine.filter(x=>!x.startsWith(k+'@')),k+'@'+t.at].slice(-400);
     if(t.n!=null){diffs[k]={sku:m.sku,from:m.from,to:m.to,name:j.name.slice(0,60),q:m.q,n,snap:snap.id,at:t.at};save('diffs/'+k,diffs[k])}}
   try{localStorage.setItem('mine',JSON.stringify(mine))}catch(e){}
   ui.edit='';const j=list[0].j;redo();if(fin(j))toast('这一单已进“已完成”，不会再推给别人。',list.map(x=>tid(x.m)))}
@@ -228,13 +228,13 @@ async function readFile(f){
       names[s]??=[String(r['货品名称']).slice(0,60),String(r['货品条码']||'').split(',').map(x=>x.trim()).filter(x=>x&&x!==s)];
       rows.push([b.slice(4),s,q,num(r['占用库存']),String(r['批次号']||''),String(r['失效日期']||'').slice(0,10),(r['库存类型']??'良品')==='良品'&&(r['库存状态']??'正常')==='正常'?1:0,String(r['生产批次号']||'')])}
     if(!rows.length)throw new Error('没有找到货架库位，请确认是这个仓库的库存明细。');
-    const at=Date.now(),d=new Date(at);pending={id:'s'+at,at,label:`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())} 更新`,rows,names};
+    const at=Date.now(),d=new Date(at);pending={id:'s'+at,at,label:`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())} 更新`,rows,names,from:Math.min(f.lastModified||at,at)};
     const nb=new Set(rows.map(r=>r[0])).size,ob=new Set(snap.rows.map(r=>r[0])).size;
-    say(`${f.name}：${F(nb)} 个库位有货，现在看板是 ${F(ob)} 个。${nb<ob*.8?'少了两成以上，请确认导出的是全部库存。':''}`,true);
+    say(`${f.name}：${F(nb)} 个库位有货，现在看板是 ${F(ob)} 个。${nb<ob*.8?'少了两成以上，请确认导出的是全部库存。':''}${snap.at&&pending.from<snap.at-6e4?'这份文件比看板现在的库存还旧，请确认没有选错。':''}`,true);
   }catch(e){pending=null;say(e.message||'这个文件读不出来')}
 }
 async function commit(){
-  const p=pending;if(!p)return;pending=null;$('msgGo').hidden=true;const prev=snap.id,has=new Set(p.rows.map(r=>r[0]+'|'+r[1])),todo=[],upd={};
+  const p=pending;if(!p)return;pending=null;$('msgGo').hidden=true;const prev=snap.id,prevParts=snap.parts||0,has=new Set(p.rows.map(r=>r[0]+'|'+r[1])),todo=[],upd={};
   const gone=[];for(const [id,m] of Object.entries(moves))if(m.v!=='ok')has.has(m.from+'|'+m.sku)||m.v==='bad'?gone.push(id):upd[id]={...m,v:'ok'};
   const nq=new Map(p.rows.map(r=>[r[1]+'_'+r[0],r[2]])),solved=Object.keys(diffs).filter(k=>!nq.has(k)||nq.get(k)>diffs[k].q); // 账面清掉了，或者又补了货，就不用再盘
   for(const m of detect(snap.rows,p.rows)){const df=diffs[tid(m)];if(df){if(!df.n)continue;m.q=df.n}const id=m.sku+'_'+m.from+'_'+prev;if(!upd[id]&&!(moves[id]?.v==='ok'))upd[id]={...m,name:(p.names[m.sku]?.[0]||snap.names[m.sku]?.[0]||'').slice(0,60),snap:prev,at:p.at,v:'ok'}}
@@ -244,13 +244,14 @@ async function commit(){
     try{const L=[...p.rows.map(v=>({k:'r',v})),...Object.entries(p.names).map(([s,v])=>({k:'n',v:[s,...v]}))],parts=[];let c=[],n=0;for(const x of L){const s=JSON.stringify(x);c.push(s);n+=s.length;if(n>60000){parts.push(c);c=[];n=0}}if(c.length)parts.push(c);
       if(!base.rows.length){await WH.saveBase(parts);base={rows:p.rows,names:p.names}}
       for(let i=0;i<parts.length;i++)await db.doc(`snaps/${p.id}/parts/p${i}`).set({j:'['+parts[i].join(',')+']'});
-      await db.doc('state/current').set({id:p.id,at:p.at,label:p.label,parts:parts.length,prev,prevParts:snap.parts||0});
+      await db.doc('state/current').set({id:p.id,at:p.at,label:p.label,parts:parts.length,prev,prevParts});
       for(const id of todo)await db.doc('moves/'+id).set(upd[id]);
       for(const id of gone)await db.doc('moves/'+id).delete();
-      for(const id of Object.keys(ticks))await db.doc('ticks/'+id).delete();
+      // 导出之后才点的完成，这份库存里还看不到，要留着，不然会重新推给别人
+      for(const [id,t] of Object.entries(ticks)){if(t.snap===p.id)continue;await(t.at>p.from&&nq.has(id)?db.doc('ticks/'+id).set({...t,snap:p.id}):db.doc('ticks/'+id).delete())}
       for(const k of solved)await db.doc('diffs/'+k).delete();
-      for(const m of Object.values(marks))if(m.s==='used'){await db.doc('marks/'+m.bin).delete()}
-      for(let i=0;i<(snap.parts||0);i++)await db.doc(`snaps/${prev}/parts/p${i}`).delete();
+      const bins=new Set(p.rows.map(r=>r[0]));for(const [id,m] of Object.entries(marks))if(m.s==='used'&&m.snap!==p.id)await(m.at>p.from&&!bins.has(id)?db.doc('marks/'+id).set({...m,snap:p.id}):db.doc('marks/'+id).delete());
+      for(let i=0;i<prevParts;i++)await db.doc(`snaps/${prev}/parts/p${i}`).delete();
       p.parts=parts.length;
     }catch(e){say('更新没有保存成功，看板只在本机换成了新库存。你可能只有查看权限，或者网络断了。');snap=p;settle();redo();return}}
   settle();snap=p;redo();
@@ -274,7 +275,7 @@ async function connect(){
   d.collection('diffs').onSnapshot(s=>{diffs=Object.fromEntries(s.docs.map(x=>[x.id,x.data()]));redo()},err);
   d.collection('moves').onSnapshot(s=>{moves=Object.fromEntries(s.docs.map(x=>[x.id,x.data()]));live=true;$('off').hidden=true;redo()},err);
   d.doc('state/settings').onSnapshot(s=>{if(s.exists){cfg={...cfg,...s.data()};redo()}},err);
-  d.doc('state/current').onSnapshot(async s=>{if(!s.exists)return;const c=s.data();if(c.id===snap.id)return;
+  d.doc('state/current').onSnapshot(async s=>{if(!s.exists){WH.none=1;redo();return}const c=s.data();if(c.id===snap.id)return;
     try{const ps=await Promise.all(Array.from({length:c.parts},(_,i)=>d.doc(`snaps/${c.id}/parts/p${i}`).get()));if(ps.some(x=>!x.exists))throw 0;
       snap={id:c.id,at:c.at,label:c.label,parts:c.parts,...unpack(ps.flatMap(x=>JSON.parse(x.data().j)))};redo()}catch(e){say('最新库存没有读全，现在显示的是旧数据，请刷新页面。')}},err);
 }
@@ -298,7 +299,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)r
   else if(d.solved){delete diffs[d.solved];save('diffs/'+d.solved,null);redo()}
   else if(t.id==='toastU')undone(ui.undo||[]);
   else if(d.copydiff){const l=Object.values(diffs).sort((a,b)=>a.from<b.from?-1:1),x=['库位\t货品编码\t货品名称\t系统件数\t实际件数\t差异\t日期',...l.map(m=>['ATC-'+m.from,/^\d+$/.test(m.sku)?'="'+m.sku+'"':m.sku,m.name,m.q,m.n,m.n-m.q,dayOf(m.at)].join('\t'))].join('\n');navigator.clipboard.writeText(x).then(()=>toast(`已复制 ${l.length} 条，可以直接粘贴到 Excel`),()=>toast('浏览器不允许复制，请换个浏览器再试'))}
-  else if(d.tf){$('tf').value=d.tf;ui.limit=20;if(location.hash==='#transfer')transfer();else location.hash='transfer'}
+  else if(d.tf){$('tf').value=d.tf;ui.limit=20;if(/^#transfer(&|$)/.test(location.hash))transfer();else location.hash='transfer'}
   else if(d.copy){const l=Object.values(moves).filter(m=>dayOf(m.at)===d.copy).sort((a,b)=>a.at-b.at),x=['日期\t货品编码\t货品名称\t从库位\t到库位\t件数\t目标库位原有\t目标库位移完总数',...l.map(m=>[d.copy,/^\d+$/.test(m.sku)?'="'+m.sku+'"':m.sku,m.name,'ATC-'+m.from,'ATC-'+m.to,m.q,m.b??'',m.a??''].join('\t'))].join('\n');navigator.clipboard.writeText(x).then(()=>say(`已复制 ${l.length} 条，可以直接粘贴到 Excel`),()=>say('浏览器不允许复制，请换个浏览器再试'))}
   else if(d.a){const [z,a]=d.a.split('|');ui.zone=z;ui.aisle=+a;ui.pick='';racks();$('rackSec').scrollIntoView({block:'start'})}
   else if(d.bin){ui.pick=d.bin;for(const x of document.querySelectorAll('.cell.on'))x.classList.remove('on');t.classList.add('on');pick()}
