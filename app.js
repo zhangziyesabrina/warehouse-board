@@ -104,7 +104,7 @@ function overview(){
   $('bars').innerHTML=ZONES.filter(z=>M.stat[z]).map(z=>{const s=M.stat[z],n=s.occ+s.empty;return `<div class="bar"><b>${NAMES[z]}</b><i><i style="width:${s.empty/n*100}%"></i></i><span>${F(s.empty)} 空，有货 ${s.empty?Math.min(99.9,s.occ/n*100).toFixed(1):100}%</span></div>`}).join('');
   const all=Object.values(moves),td=total(all.filter(m=>dayOf(m.at)===dayOf(Date.now()))),ta=total(all);
   $('doneK').innerHTML=[['今天',td],['累计',ta]].map(([n,t])=>`<p><b>${n}</b>　${F(t.g)} 单，${F(t.q)} 件，清空 ${F(t.n)} 个小库位</p>`).join('')+(M.wait.length?`<p>另有 ${F(M.wait.length)} 单刚做完，等下次更新库存核对</p>`:'');
-  $('topT').innerHTML=M.ready.slice(0,3).map(jobHTML).join('')||'<p>目前没有可以直接移的商品。</p>';
+  $('topT').innerHTML=M.ready.filter(j=>!notMine(j)&&!busy(j)).slice(0,3).map(jobHTML).join('')||'<p>目前没有可以直接移的商品。</p>';
   racks();
 }
 const qty=id=>(M.now.get(id)||[]).reduce((n,r)=>n+r[2],0), sideOf=b=>b%2?'右手边':'左手边';
