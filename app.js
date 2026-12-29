@@ -202,7 +202,7 @@ const spans=a=>{const o=[];for(const n of a.slice().sort((x,y)=>x-y)){const l=o.
 const aSpan=L=>{const z={};for(const k of L){const m=/^([A-Z]+)(\d+)$/.exec(k);(z[m[1]]??=[]).push(+m[2])}return Object.entries(z).map(([k,a])=>spans(a).toString().split('、').map(s=>s.split('-').map(n=>k+p2(n)).join('-')).join('、')).join('、')};
 function assignV(){
   if(!boss()){$('asgB').innerHTML='';return}
-  const free=canAsg().filter(j=>!jobOf(j)).map(j=>j.no);$('aFree').textContent=`还没分配的移库单：${free.length?spans(free):'没有'}`;
+  const nos=l=>l.filter(j=>!jobOf(j)).map(j=>j.no),f1=nos(M.ready),f2=nos(M.check.filter(j=>j.to));$('aFree').textContent=`还没分配：要移的 ${f1.length?spans(f1):'没有'}；先核对的 ${f2.length?spans(f2):'没有'}`;
   const z=$('aZ').value||'WA',as=[...new Set(M.G.filter(g=>g.z===z).map(g=>g.a))].sort((a,b)=>a-b),op=as.map(a=>`<option value="${a}">${z}${p2(a)}</option>`).join('');if(ui.az!==z){ui.az=z;$('a1').innerHTML=$('a2').innerHTML=op}
   $('asgB').innerHTML=CREW.map(w=>{const {jobs,ais}=taskOf(w),d=jobs.filter(fin).length,b=ais.flatMap(k=>aisleBins(k).map(g=>!!seen(k,g.id)));
     return `<div class="cw"><h3>${w}</h3>${jobs.length?`<div class="jh"><p>移库：还有 ${jobs.length-d} 单${jobs.length-d?`（<b>${spans(jobs.filter(j=>!fin(j)).map(j=>j.no))}</b>）`:''}，做完 ${d} 单</p><button data-unj="${w}">取消移库</button></div>`:''}${ais.length?`<div class="jh"><p>空位核对 <b>${aSpan(ais)}</b>，看过 ${F(b.filter(Boolean).length)}/${F(b.length)} 个</p><button data-una="${w}">取消空位</button></div>`:''}${!jobs.length&&!ais.length?'<p class="mute">还没有任务</p>':''}</div>`}).join('');

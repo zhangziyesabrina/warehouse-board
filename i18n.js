@@ -44,7 +44,7 @@ const TOK=/(?:ATC-)?(?:WA|WB|[STUZP])\d\d-\d\d-\d\d|\d[\d,.]*/g, HAN=/[\u4e00-\u
 const place=s=>s.replace(/(WA|WB|[STUZP])(\d\d) 巷道，(左|右)手边(?:第 (\d+) 个托盘)?(?:，从巷道牌数第 (\d+) 组)?(?:，第 (\d+) 层)?/g,(_,z,a,h,t,g,l)=>`Pasillo ${z}${a}, ${h==='左'?'izquierda':'derecha'}${t?`, tarima ${t}`:''}${g?`, sección ${g}`:''}${l?`, nivel ${l}`:''}`);
 const R=[ // 夹着商品名称或长短不定的句子
 [/^我是 (\w+)$/,(_,w)=>`Soy ${w}`],[/^分给 (\w+)$/,(_,w)=>`Asignado a ${w}`],[/^(\w+) 正在移这一单，请先做别的$/,(_,w)=>`${w} ya está moviendo este; tome otro`],[/^([A-Z]+\d\d) 看完了。$/,(_,k)=>`${k}: revisión terminada.`],
-[/^还没分配的移库单：(.*)$/,(_,l)=>`Traslados sin asignar: ${l==='没有'?'ninguno':l.replace(/、/g,', ')}`],[/^，看过 ([\d,]+)\/([\d,]+) 个$/,(_,a,b)=>`, revisados ${a}/${b}`],[/^已把 (\d+) 单移库分给 (\w+)。$/,(_,n,w)=>`${n} traslados asignados a ${w}.`],[/^已把 (\d+) 条巷道分给 (\w+)。$/,(_,n,w)=>`${n} pasillos asignados a ${w}.`],
+[/^还没分配：要移的 (.*)；先核对的 (.*)$/,(_,a,b)=>{const f=x=>x==='没有'?'ninguno':x.replace(/、/g,', ');return`Sin asignar: por mover ${f(a)}; por revisar antes ${f(b)}`}],[/^，看过 ([\d,]+)\/([\d,]+) 个$/,(_,a,b)=>`, revisados ${a}/${b}`],[/^已把 (\d+) 单移库分给 (\w+)。$/,(_,n,w)=>`${n} traslados asignados a ${w}.`],[/^已把 (\d+) 条巷道分给 (\w+)。$/,(_,n,w)=>`${n} pasillos asignados a ${w}.`],
 [/^（(.*)）$/,(_,a)=>' ('+place(a)+')'],
 [/^(\d+)，(?:没有分批次|批次 (.+?))(?:，失效日期 ([\d-]+))?(（这个商品有多个批次，分开移）)?$/,(_,k,l,e,m)=>`${k}, ${l?'lote '+l:'sin lote'}${e?', vence '+e:''}${m?' (hay varios lotes; muévalos por separado)':''}`],
 [/^(先移走|可以移)：(.*)，([\d,]+) 件，放到$/,(_,k,n,q)=>`${k==='先移走'?'Mover primero':'Se puede mover'}: ${n}, ${q} pzas, a`],
