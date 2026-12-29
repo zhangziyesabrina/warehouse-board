@@ -110,14 +110,14 @@ function overview(){
 const qty=id=>(M.now.get(id)||[]).reduce((n,r)=>n+r[2],0), sideOf=b=>b%2?'右手边':'左手边';
 // 照片确认过 WA02：每组 2 个编号；4 层的巷道照此处理，5 层的按每组 3 个画，等现场确认
 function where(id){const p=parse(id);if(!p)return'';const four=p.z==='WA'&&p.a<=7;return SMALL.includes(p.z)?`${p.z}${p2(p.a)} 巷道，${sideOf(p.b)}，${four?`从巷道牌数第 ${Math.ceil(Math.ceil(p.b/2)/2)} 组，`:''}第 ${p.l} 层`:`${p.z}${p2(p.a)} 巷道，${sideOf(p.b)}第 ${Math.ceil(p.b/2)} 个托盘`}
-// 格子下面的编号带上巷道：小库位分两行写，地面托盘写一行
-const binNo=x=>`<small><i>${x.z}${p2(x.a)}-</i>${p2(x.b)}-${p2(x.l)}</small>`;
+// 格子下面写编号，一行，不写 ATC-（Sabrina 要求）
+const binNo=x=>`<small>${x.id}</small>`;
 // 画一条巷道，俯视：人从左往右走进巷道，上面是左手边，下面是右手边。货架图和空位核对共用
 function laneHTML(g,name,sm,cell,note){
   const L=[...new Set(g.map(x=>x.l))].sort((a,b)=>b-a),per=!sm?99:L.length>4?3:2,by=[0,1].map(o=>[...new Set(g.filter(x=>x.b%2===o).map(x=>x.b))].sort((a,b)=>a-b)),len=Math.max(by[0].length,by[1].length),m=new Map(g.map(x=>[x.b*100+x.l,x]));
   const side=o=>{const B=by[o],S=[];if(!B.length)return'';for(let i=0;i<len;i+=per)S.push(Array.from({length:Math.min(per,len-i)},(_,k)=>B[i+k]));
     const head=`<h3 class="hd">${sideOf(o||2)}（${o?'单号':'双号'}）<span class="mute" style="font-weight:400">${note(o)}</span></h3>`;
-    return (o?'':head)+`<div class="shelf${sm?'':o?' floor odd':' floor'}">${S.map(c=>`<div class="bay" style="grid-template-columns:repeat(${c.length},minmax(52px,1fr));flex-grow:${c.length}">${L.map(l=>c.map(b=>{const x=m.get(b*100+l);return x?cell(x,b,l):'<i></i>'}).join('')).join('')}</div>`).join('')}</div>`+(o?head:'')};
+    return (o?'':head)+`<div class="shelf${sm?'':o?' floor odd':' floor'}">${S.map(c=>`<div class="bay" style="grid-template-columns:repeat(${c.length},minmax(100px,1fr));flex-grow:${c.length}">${L.map(l=>c.map(b=>{const x=m.get(b*100+l);return x?cell(x,b,l):'<i></i>'}).join('')).join('')}</div>`).join('')}</div>`+(o?head:'')};
   return `<div class="shelfw"><div class="lane">${side(0)}<div class="walk"><span><b>${name}</b> 巷道口，往里走</span><i></i></div>${side(1)}</div></div>`}
 function racks(){
   const as=[...new Set(M.G.filter(g=>g.z===ui.zone).map(g=>g.a))].sort((a,b)=>a-b),cnt=a=>M.G.filter(g=>g.z===ui.zone&&g.a===a&&g.s==='empty').length;
