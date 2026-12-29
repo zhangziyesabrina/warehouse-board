@@ -11,7 +11,7 @@ const ui={zone:'WA',aisle:0,pick:'',limit:20};
 const tid=m=>m.sku+'_'+m.from, ticked=m=>ticks[tid(m)]?.snap===snap.id, real=m=>ticked(m)?ticks[tid(m)].n??m.q:m.q;
 const fin=j=>j.left.length>0&&j.left.every(ticked), held=r=>{const d=diffs[r[1]+'_'+r[0]];return d&&d.snap!==snap.id};
 // 分配任务：assign/job_编码_目标 或 assign/aisle_WA01，大家用同一个链接，每台手机选一次名字，选 Sabrina 的才显示分配任务和更新库存
-const CREW=['Bryan','Gynna','Samantha','Yanqi','Kevin'], boss=()=>who==='Sabrina';let assign={},logs={},counts={},who='';try{who=localStorage.getItem('who')||''}catch(e){}if(!CREW.includes(who)&&who!=='Sabrina')who='';
+const CREW=['Bryan','Gynna','Samantha','Yanqi','Kevin'], boss=()=>who==='Sabrina';let assign={},logs={},counts={},aisles={},who='';try{who=localStorage.getItem('who')||''}catch(e){}if(!CREW.includes(who)&&who!=='Sabrina')who='';
 const my=()=>who, jobOf=j=>assign['job_'+j.sku+'_'+j.to]?.w||'', notMine=j=>{const w=jobOf(j);return!!w&&!boss()&&w!==my()};
 let mine=[];try{mine=JSON.parse(localStorage.getItem('mine'))||[]}catch(e){}
 const isMine=m=>mine.includes(tid(m)+'@'+ticks[tid(m)]?.at), busy=j=>j.left.some(ticked)&&!fin(j)&&!(my()&&jobOf(j)===my())&&!j.left.some(m=>ticked(m)&&isMine(m));
@@ -184,7 +184,9 @@ function list(){
 // 空位核对：分到的巷道里，推算是空的和待核实的库位，逐个到现场看
 const aisleBins=k=>{const m=/^([A-Z]+)(\d+)$/.exec(k);return M.G.filter(g=>g.z===m[1]&&g.a===+m[2]&&!M.now.has(g.id)).sort((a,b)=>Math.ceil(a.b/2)-Math.ceil(b.b/2)||a.b-b.b||a.l-b.l)};
 const seen=(k,id)=>{const m=marks[id];return m&&m.at>=(assign['aisle_'+k]?.at||0)?m:null};
-const taskOf=w=>{const jobs=M.jobs.filter(j=>j.to&&j.left.length&&jobOf(j)===w),ais=Object.keys(assign).filter(k=>k.startsWith('aisle_')&&assign[k].w===w).map(k=>k.slice(6)).sort();return{jobs,ais}};
+// 整条巷道看完：aisles/WA01 {r:[{w,at,n,u}]}，n 是看过几个，u 是里面有货的。30 天内看过的不再推荐
+const aLast=k=>aisles[k]?.r?.at(-1), aDone=k=>{const l=aLast(k);return!!l&&l.at>=(assign['aisle_'+k]?.at||0)}, aRecent=k=>(aLast(k)?.at||0)>Date.now()-2592e6;
+const taskOf=w=>{const jobs=M.jobs.filter(j=>j.to&&j.left.length&&jobOf(j)===w),ais=Object.keys(assign).filter(k=>k.startsWith('aisle_')&&assign[k].w===w).map(k=>k.slice(6)).filter(k=>!aDone(k)||dayOf(aLast(k).at)===dayOf(Date.now())).sort();return{jobs,ais}};
 // 盘点：移库确认后的目标库位，各数一遍。员工看不到系统数量；对不上就换一个人再数，两次都不对进“数量不对”
 function cntList(){
   const G={},Q=new Map;for(const r of snap.rows){const k=r[1]+'_'+r[0];Q.set(k,(Q.get(k)||0)+r[2])}
@@ -193,7 +195,6 @@ function cntList(){
     return{k,last,sku:l[0].sku,to:l[0].to,name:l[0].name||snap.names[l[0].sku]?.[0]||'',b,q,sys,off:b==null?0:b+q-sys,by:new Set(l.map(m=>m.w).filter(Boolean)),r,st:z&&z.n===z.sys?'ok':r.length>1?'bad':r.length?'again':'new'}})
     .filter(c=>(c.sys||c.r.length)&&(c.r.length||c.last>Date.now()-6048e5)).sort((x,y)=>(y.st==='again')-(x.st==='again')||Math.abs(y.off)-Math.abs(x.off)||(x.to<y.to?-1:1))}
 const cOpen=c=>c.st==='new'||c.st==='again', cWho=c=>assign['cnt_'+c.k]?.w||'';
-const SAW={ok:'是空的',used:'里面有货',bad:'不能用'};
 function mineV(){
   const w=my();$('whoBox').hidden=!!w;if(!w){$('mineB').innerHTML='';return}
   const {jobs,ais}=taskOf(w),todo=jobs.filter(j=>!fin(j)),dn=jobs.filter(fin);let h='';
@@ -201,10 +202,10 @@ function mineV(){
   if(jobs.length)h+=`<h2>移库：还有 ${F(todo.length)} 单，做完 ${F(dn.length)} 单</h2>`+todo.map(jobHTML).join('')+(dn.length?`<h3 class="rest">我做完的 ${F(dn.length)} 单</h3>`+dn.map(jobHTML).join(''):'');
   const cs=cntList().filter(c=>cWho(c)===w&&cOpen(c));
   if(cs.length)h+=`<h2 style="margin-top:32px">盘点：还有 ${F(cs.length)} 个库位</h2><p class="mute">到库位把这个商品全部数一遍，填一共几件。别的商品不用数。</p>`+cs.map(c=>`<div class="ck"><div><b>ATC-${esc(c.to)}</b><small>${where(c.to)}</small><strong data-no>${esc(c.name)}</strong><small data-no>${esc(c.sku)}</small></div><div class="row"><input class="cq" data-cq="${esc(c.k)}" type="number" inputmode="numeric" min="0" aria-label="一共几件"><button class="go" data-cs="${esc(c.k)}">保存</button></div></div>`).join('');
-  if(ais.length){const st=ais.map(k=>{const b=aisleBins(k),d=b.filter(g=>seen(k,g.id)).length;return{k,b,d}});if(!ais.includes(ui.ma))ui.ma=(st.find(x=>x.d<x.b.length)||st[0]).k;const c=st.find(x=>x.k===ui.ma);
-    h+=`<h2 style="margin-top:32px">空位核对</h2><p class="mute">走到库位前看一眼，点“是空的”“里面有货”或“不能用”。</p><div class="row" style="margin-top:10px">${st.map(x=>`<button data-ma="${x.k}" aria-pressed="${x.k===c.k}"${x.k===c.k?' class="go"':''}>${x.k}　${x.d}/${x.b.length}</button>`).join('')}</div>`;
-    const L=c.b.filter(g=>!seen(c.k,g.id)),D=c.b.filter(g=>seen(c.k,g.id));
-    h+=(L.slice(0,30).map(g=>`<div class="ck"><div><b>ATC-${g.id}</b><small>${where(g.id)}</small></div><div class="row"><button class="go" data-ck="${g.id}|ok">是空的</button><button data-ck="${g.id}|used">里面有货</button><button data-ck="${g.id}|bad">不能用</button></div></div>`).join('')||`<p style="margin-top:14px"><b>${c.k} 看完了。</b></p>`)+(L.length>30?`<p class="mute">还有 ${F(L.length-30)} 个，看完上面的会自动补上。</p>`:'')+D.map(g=>`<div class="ck d"><div><b>ATC-${g.id}</b><small>✓ ${SAW[seen(c.k,g.id).s]||''}</small></div><button data-ck="${g.id}|">撤销</button></div>`).join('')}
+  if(ais.length){const op=ais.filter(k=>!aDone(k)),dk=ais.filter(aDone);if(!op.includes(ui.ma))ui.ma=op[0]||'';const c=ui.ma;
+    h+=`<h2 style="margin-top:32px">空位核对：${op.length?`还有 ${op.length} 条巷道`:'都看完了'}</h2>`;
+    if(c){const B=aisleBins(c);h+=`${op.length>1?`<div class="row" style="margin-top:10px">${op.map(k=>`<button data-ma="${k}" aria-pressed="${k===c}"${k===c?' class="go"':''}>${k}</button>`).join('')}</div>`:''}<div class="ab"><h3>${c} 巷道</h3>${B.length?`<p>下面这些库位应该是空的。<b>里面有货的才点一下</b>，空的不用点。</p><div class="cbs">${B.map(g=>{const u=seen(c,g.id)?.s==='used';return`<button data-ck="${g.id}|${u?'':'used'}" aria-pressed="${u}">ATC-${g.id}${u?'<small>里面有货</small>':''}</button>`}).join('')}</div>`:'<p>系统里没有空位，走一遍看看就行。</p>'}<button class="go big" data-ad="${c}">${c} 看完了</button>${op.length>1?`<button class="big" data-ad="${op.join(' ')}">${op.length} 条巷道全部看完了</button>`:''}</div>`}
+    if(dk.length)h+=`<p class="mute" style="margin-top:14px">今天看完的：<b data-no>${aSpan(dk)}</b></p>`}
   $('mineB').innerHTML=h;
 }
 // 把 1,2,3,5 写成 1-3、5
@@ -225,10 +226,13 @@ function countV(){
 function assignV(){
   if(!boss()){$('asgB').innerHTML='';return}
   const nos=l=>l.filter(j=>!jobOf(j)).map(j=>j.no),f1=nos(M.ready),f2=nos(M.check.filter(j=>j.to));$('aFree').textContent=`还没分配：要移的 ${f1.length?spans(f1):'没有'}；先核对的 ${f2.length?spans(f2):'没有'}`;
-  const z=$('aZ').value||'WA',as=[...new Set(M.G.filter(g=>g.z===z).map(g=>g.a))].sort((a,b)=>a-b),op=as.map(a=>`<option value="${a}">${z}${p2(a)}</option>`).join('');if(ui.az!==z){ui.az=z;$('a1').innerHTML=$('a2').innerHTML=op}
+  const z=$('aZ').value||'WA',as=[...new Set(M.G.filter(g=>g.z===z).map(g=>g.a))].sort((a,b)=>a-b),free=as.filter(a=>{const k=z+p2(a);return!aRecent(k)&&!(assign['aisle_'+k]?.w&&!aDone(k))}),dn=as.filter(a=>aRecent(z+p2(a))),sg=z+'|'+free+'|'+dn;
+  if(ui.az!==sg){const kp=ui.at===z?[$('a1').value,$('a2').value]:null;ui.az=sg;$('a1').innerHTML=$('a2').innerHTML=as.map(a=>`<option value="${a}">${z}${p2(a)}${dn.includes(a)?' ✓':''}</option>`).join('');
+    let e=free[0]??as[0];const f=e;while(e<f+4&&free.includes(e+1))e++;[$('a1').value,$('a2').value]=kp||[f,e]}
+  const sp=l=>l.length?aSpan(l.map(a=>z+p2(a))):'没有';$('aNo').textContent=sp(free);$('aYes').textContent=sp(dn)
   const C=cntNo();
-  $('asgB').innerHTML=CREW.map(w=>{const mc=C.filter(c=>cWho(c)===w),mo=mc.filter(cOpen).length;const {jobs,ais}=taskOf(w),d=jobs.filter(fin).length,b=ais.flatMap(k=>aisleBins(k).map(g=>!!seen(k,g.id)));
-    return `<div class="cw"><h3>${w}</h3>${jobs.length?`<div class="jh"><p>移库：还有 ${jobs.length-d} 单${jobs.length-d?`（<b>${spans(jobs.filter(j=>!fin(j)).map(j=>j.no))}</b>）`:''}，做完 ${d} 单</p><button data-unj="${w}">取消移库</button></div>`:''}${ais.length?`<div class="jh"><p>空位核对 <b>${aSpan(ais)}</b>，看过 ${F(b.filter(Boolean).length)}/${F(b.length)} 个</p><button data-una="${w}">取消空位</button></div>`:''}${mc.length?`<div class="jh"><p>盘点：还有 ${mo} 个${mo?`（<b>${spans(mc.filter(cOpen).map(c=>c.no))}</b>）`:''}，做完 ${mc.length-mo} 个</p><button data-unc="${w}">取消盘点</button></div>`:''}${!jobs.length&&!ais.length&&!mc.length?'<p class="mute">还没有任务</p>':''}</div>`}).join('');
+  $('asgB').innerHTML=CREW.map(w=>{const mc=C.filter(c=>cWho(c)===w),mo=mc.filter(cOpen).length;const {jobs,ais}=taskOf(w),d=jobs.filter(fin).length,ao=ais.filter(k=>!aDone(k)),ad=ais.filter(aDone),au=ais.flatMap(k=>aDone(k)?aLast(k).u||[]:aisleBins(k).filter(g=>seen(k,g.id)?.s==='used').map(g=>g.id));
+    return `<div class="cw"><h3>${w}</h3>${jobs.length?`<div class="jh"><p>移库：还有 ${jobs.length-d} 单${jobs.length-d?`（<b>${spans(jobs.filter(j=>!fin(j)).map(j=>j.no))}</b>）`:''}，做完 ${d} 单</p><button data-unj="${w}">取消移库</button></div>`:''}${ais.length?`<div class="jh"><p>${ao.length?`空位核对：还没看完 <b>${aSpan(ao)}</b>`:'空位核对：都看完了'}${ad.length?`<br>今天看完的：<b>${aSpan(ad)}</b>`:''}${au.length?`<br><span class="why">应该空但是有货：<b>${au.map(x=>'ATC-'+x).join('、')}</b></span>`:''}</p>${ao.length?`<button data-una="${w}">取消空位</button>`:''}</div>`:''}${mc.length?`<div class="jh"><p>盘点：还有 ${mo} 个${mo?`（<b>${spans(mc.filter(cOpen).map(c=>c.no))}</b>）`:''}，做完 ${mc.length-mo} 个</p><button data-unc="${w}">取消盘点</button></div>`:''}${!jobs.length&&!ais.length&&!mc.length?'<p class="mute">还没有任务</p>':''}</div>`}).join('');
   const T=perf($('aD').value);
   $('asgP').innerHTML='<thead><tr><th>员工</th><th>移库单</th><th>清空库位</th><th>件数</th><th>库存核对过</th><th>看过的空位</th><th>盘点库位</th></tr></thead><tbody>'+T.map(r=>`<tr><td>${r.w||'没选名字'}</td>${['j','n','q','ok','c','p'].map(k=>`<td>${F(r[k])}</td>`).join('')}</tr>`).join('')+'</tbody>';
 }
@@ -243,6 +247,7 @@ const toOf=()=>new Map(M.jobs.flatMap(j=>j.mv.map(m=>[tid(m),j.to])));
 function perf(days){
   const from=dayOf(Date.now()-(+days-1)*864e5),live=tally(Object.entries(ticks).filter(([,t])=>t.snap===snap.id),Object.values(marks).filter(m=>m.at>(snap.at||0)),new Set,qtyOf(),toOf()),by=Object.fromEntries(CREW.map(w=>[w,{w,j:0,n:0,q:0,ok:0,c:0,p:0}]));
   for(const c of Object.values(counts))for(const x of c.r)if(dayOf(x.at)>=from)(by[x.w||'']??={w:x.w||'',j:0,n:0,q:0,ok:0,c:0,p:0}).p++;
+  for(const a of Object.values(aisles))for(const x of a.r)if(dayOf(x.at)>=from)(by[x.w||'']??={w:x.w||'',j:0,n:0,q:0,ok:0,c:0,p:0}).c+=x.n;
   for(const r of [...Object.values(logs).flatMap(l=>l.r),...live])if(r.d>=from&&(CREW.includes(r.w)||r.w!=='Sabrina'||r.n||r.c)){const b=by[r.w]??={w:r.w,j:0,n:0,q:0,ok:0,c:0,p:0};for(const k of ['j','n','q','ok','c'])b[k]+=r[k]}
   return Object.values(by)}
 function setAsg(k,w){if(w){assign[k]={w,at:Date.now()};save('assign/'+k,assign[k])}else{delete assign[k];save('assign/'+k,null)}}
@@ -269,7 +274,7 @@ function route(){let v=VIEWS.includes(location.hash.slice(1).split('&')[0])?loca
   for(const a of document.querySelectorAll('nav a')){const on=a.hash==='#'+v;if(on)a.parentNode.scrollLeft=a.offsetLeft-a.parentNode.offsetLeft-40;on?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')}
   const rb=$('rackBox'),home=v==='overview'?$('rackHere'):$('v-inbound');if(rb.parentNode!==home)home.append(rb);
   for(const k of VIEWS)$('v-'+k).hidden=k!==v;return v}
-function render(){if(!M)return;const bx=$('fixN'),kv=bx?.value,fo=bx&&document.activeElement===bx;const cq=[...document.querySelectorAll('[data-cq]')].filter(e=>e.value||e===document.activeElement).map(e=>[e.dataset.cq,e.value,e===document.activeElement]),v=route();number(v);if(v!=='assign'&&v!=='count')ui.ck='';for(const [id,k] of [['jobs','transfer'],['mineB','mine'],['topT','overview']])if(k!==v)$(id).innerHTML='';({overview,inbound,transfer,outbound,notes,mine:mineV,assign:assignV,count:countV})[v]();for(const [k,x,f] of cq){const e=document.querySelector(`[data-cq="${k}"]`);if(e){e.value=x;if(f)e.focus()}}{const b=$('fixN');if(b&&bx){b.value=kv;if(fo)b.focus()}}if(!boss()){const t=my()?taskOf(my()):null,n=t?t.jobs.filter(j=>!fin(j)).length+t.ais.filter(k=>aisleBins(k).some(g=>!seen(k,g.id))).length+cntList().filter(c=>cWho(c)===my()&&cOpen(c)).length:0;$('n-mine').textContent=n?`我的任务 ${n}`:'我的任务'}
+function render(){if(!M)return;const bx=$('fixN'),kv=bx?.value,fo=bx&&document.activeElement===bx;const cq=[...document.querySelectorAll('[data-cq]')].filter(e=>e.value||e===document.activeElement).map(e=>[e.dataset.cq,e.value,e===document.activeElement]),v=route();number(v);if(v!=='assign'&&v!=='count')ui.ck='';for(const [id,k] of [['jobs','transfer'],['mineB','mine'],['topT','overview']])if(k!==v)$(id).innerHTML='';({overview,inbound,transfer,outbound,notes,mine:mineV,assign:assignV,count:countV})[v]();for(const [k,x,f] of cq){const e=document.querySelector(`[data-cq="${k}"]`);if(e){e.value=x;if(f)e.focus()}}{const b=$('fixN');if(b&&bx){b.value=kv;if(fo)b.focus()}}if(!boss()){const t=my()?taskOf(my()):null,n=t?t.jobs.filter(j=>!fin(j)).length+t.ais.filter(k=>!aDone(k)).length+cntList().filter(c=>cWho(c)===my()&&cOpen(c)).length:0;$('n-mine').textContent=n?`我的任务 ${n}`:'我的任务'}
   const old=snap.at?Date.now()-snap.at>864e5:Date.now()-new Date(2026,11,27)>2*864e5;
   $('asof').textContent=!snap.at&&!snap.rows.length?'正在读取库存…':`库存数据：${snap.label}${old&&snap.at?'，已超过一天，请更新':''}${live?'':'，改动暂时只在本机显示'}`}
 const redo=()=>{if(base&&(snap.at||WH.none)){build();render()}};
@@ -358,6 +363,7 @@ async function connect(){
   d.collection('diffs').onSnapshot(s=>{diffs=Object.fromEntries(s.docs.map(x=>[x.id,x.data()]));redo()},err);
   d.collection('assign').onSnapshot(s=>{assign=Object.fromEntries(s.docs.map(x=>[x.id,x.data()]));redo()},err);
   d.collection('counts').onSnapshot(s=>{counts=Object.fromEntries(s.docs.map(x=>[x.id,x.data()]));redo()},err);
+  d.collection('aisles').onSnapshot(s=>{aisles=Object.fromEntries(s.docs.map(x=>[x.id,x.data()]));redo()},err);
   d.collection('log').onSnapshot(s=>{logs=Object.fromEntries(s.docs.map(x=>[x.id,x.data()]));redo()},err);
   d.collection('moves').onSnapshot(s=>{moves=Object.fromEntries(s.docs.map(x=>[x.id,x.data()]));live=true;$('off').hidden=true;redo()},err);
   d.doc('state/settings').onSnapshot(s=>{if(s.exists){cfg={...cfg,...s.data()};redo()}},err);
@@ -372,7 +378,7 @@ addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e
 $('msgX').onclick=()=>{$('msg').hidden=true;pending=null};$('msgGo').onclick=commit;
 addEventListener('hashchange',()=>{render();scrollTo(0,0)});
 $('zone').onchange=e=>{ui.zone=e.target.value;ui.aisle=0;ui.pick='';racks()};$('aisle').onchange=e=>{ui.aisle=+e.target.value;ui.pick='';racks()};
-$('who').onchange=e=>{who=e.target.value;try{localStorage.setItem('who',who)}catch(e){}redo();if(who&&!boss())toast('选好了。看板会记下你做完的任务，主管可以看到。')};$('aZ').onchange=$('aD').onchange=()=>assignV();$('nextA').onclick=()=>{const o=[...new Set(M.G.filter(g=>g.z===ui.zone&&g.s==='empty').map(g=>g.a))].sort((a,b)=>a-b);if(!o.length)return;ui.aisle=o.find(a=>a>ui.aisle)??o[0];ui.pick='';racks()};
+$('who').onchange=e=>{who=e.target.value;try{localStorage.setItem('who',who)}catch(e){}redo();if(who&&!boss())toast('选好了。看板会记下你做完的任务，主管可以看到。')};$('aZ').onchange=$('aD').onchange=()=>assignV();$('a1').onchange=$('a2').onchange=()=>{ui.at=$('aZ').value};$('nextA').onclick=()=>{const o=[...new Set(M.G.filter(g=>g.z===ui.zone&&g.s==='empty').map(g=>g.a))].sort((a,b)=>a-b);if(!o.length)return;ui.aisle=o.find(a=>a>ui.aisle)??o[0];ui.pick='';racks()};
 $('copyA').onclick=async()=>{const t=M.G.filter(g=>g.z===ui.zone&&g.a===ui.aisle&&g.s==='empty').map(g=>'ATC-'+g.id);try{await navigator.clipboard.writeText(t.join('\n'));say(`已复制 ${t.length} 个空位`)}catch(e){say('复制不了：'+t.join('、'))}};
 let tm;$('q').oninput=()=>{clearTimeout(tm);tm=setTimeout(find,200)};$('tq').oninput=$('tf').onchange=$('ts').onchange=()=>{ui.limit=20;transfer()};$('more').onclick=()=>{ui.limit+=20;transfer()};
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='fixN')document.querySelector('[data-fixok]').click()});
@@ -381,7 +387,9 @@ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)r
   if(d.ma){ui.ma=d.ma;redo()}
   else if(d.ck){const [b,v]=d.ck.split('|');mark(b,v)}
   else if(t.id==='aGo'){const x=+$('n1').value,y=+$('n2').value||x,w=$('aW').value,L=canAsg().filter(j=>j.no>=Math.min(x,y)&&j.no<=Math.max(x,y));if(!x||!L.length){toast('没有这几号移库单，请看上面还没分配的编号。');return}for(const j of L)setAsg('job_'+j.sku+'_'+j.to,w);$('n1').value=$('n2').value='';redo();toast(`已把 ${L.length} 单移库分给 ${w}。`)}
-  else if(t.id==='aGo2'){const z=$('aZ').value,x=+$('a1').value,y=+$('a2').value,w=$('aW2').value,L=[...new Set(M.G.filter(g=>g.z===z&&g.a>=Math.min(x,y)&&g.a<=Math.max(x,y)).map(g=>z+p2(g.a)))];for(const k of L)setAsg('aisle_'+k,w);redo();toast(`已把 ${L.length} 条巷道分给 ${w}。`)}
+  else if(t.id==='aGo2'){const z=$('aZ').value,x=+$('a1').value,y=+$('a2').value,w=$('aW2').value,L=[...new Set(M.G.filter(g=>g.z===z&&g.a>=Math.min(x,y)&&g.a<=Math.max(x,y)).map(g=>z+p2(g.a)))],N=L.filter(k=>!aRecent(k)),go=N.length?N:L;ui.at='';for(const k of go)setAsg('aisle_'+k,w);redo();toast(`已把 ${go.length} 条巷道分给 ${w}。`+(go.length<L.length?`另外 ${L.length-go.length} 条最近看过，没有再分。`:''))}
+  else if(d.ad){const now=Date.now(),ks=d.ad.split(' '),old=ks.map(k=>[k,aisles[k]]);for(const k of ks){const B=aisleBins(k);aisles[k]={r:[...(aisles[k]?.r||[]),{w:my(),at:now,n:B.filter(g=>!seen(k,g.id)).length,u:B.filter(g=>seen(k,g.id)?.s==='used').map(g=>g.id).slice(0,60)}].slice(-10)};save('aisles/'+k,aisles[k])}redo();
+    toast(ks.length>1?`${ks.length} 条巷道看完了。`:`${ks[0]} 看完了。`,[],()=>{for(const [k,o] of old){if(o)aisles[k]=o;else delete aisles[k];save('aisles/'+k,o||null)}ui.ma=ks[0];redo()})}
   else if(t.id==='cGo'){const x=+$('c1').value,y=+$('c2').value||x,w=$('aW3').value,L=cntList().filter(c=>cOpen(c)&&ui.cn.get(c.k)>=Math.min(x,y)&&ui.cn.get(c.k)<=Math.max(x,y));if(!x||!L.length){toast('没有这几号，请看上面还没分配的编号。');return}
     const no=L.filter(c=>c.by.has(w)||c.r.some(z=>z.w===w)),yes=L.filter(c=>!no.includes(c));for(const c of yes)setAsg('cnt_'+c.k,w);$('c1').value=$('c2').value='';redo();toast(`已把 ${yes.length} 个盘点分给 ${w}。`+(no.length?`另外 ${no.length} 个是他自己移的或数过的，请分给别人。`:''))}
   else if(d.unc){for(const c of cntList())if(cWho(c)===d.unc)setAsg('cnt_'+c.k,'');redo()}
@@ -391,7 +399,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)r
     toast('记下了。',[],()=>{if(old){counts[k]=old;save('counts/'+k,old)}else{delete counts[k];save('counts/'+k,null)}if(oa){assign['cnt_'+k]=oa;save('assign/cnt_'+k,oa)}if(!od&&diffs[k]?.c){delete diffs[k];save('diffs/'+k,null)}redo()})}
   else if(t.id==='cCopy'){const x=['目标库位\t货品编码\t货品名称\t原有\t移入\t应有\t系统现在\t第一次实盘\t谁盘的\t第二次实盘\t谁盘的',...cntList().map(c=>['ATC-'+c.to,/^\d+$/.test(c.sku)?'="'+c.sku+'"':c.sku,c.name,c.b??'',c.q,c.b==null?'':c.b+c.q,c.sys,c.r[0]?.n??'',c.r[0]?.w??'',c.r[1]?.n??'',c.r[1]?.w??''].join('\t'))].join('\n');navigator.clipboard.writeText(x).then(()=>toast('已复制，可以直接粘贴到 Excel'),()=>toast('浏览器不允许复制，请换个浏览器再试'))}
   else if(d.unj){for(const j of taskOf(d.unj).jobs)setAsg('job_'+j.sku+'_'+j.to,'');redo()}
-  else if(d.una){for(const k of taskOf(d.una).ais)setAsg('aisle_'+k,'');redo()}
+  else if(d.una){for(const k of taskOf(d.una).ais.filter(k=>!aDone(k)))setAsg('aisle_'+k,'');redo()}
   else if(t.id==='aCopy'){const x=['员工\t移库单\t清空库位\t件数\t库存核对过\t看过的空位\t盘点库位',...perf($('aD').value).map(r=>[r.w||'没选名字',r.j,r.n,r.q,r.ok,r.c,r.p].join('\t'))].join('\n');navigator.clipboard.writeText(x).then(()=>toast('已复制，可以直接粘贴到 Excel'),()=>toast('浏览器不允许复制，请换个浏览器再试'))}
   else if(d.ticks){const j=M.jobs.find(x=>x.sku+'|'+x.to===d.ticks);if(!j)return;fin(j)?undone(j.left.map(tid)):done(j.left.filter(m=>!ticked(m)).map(m=>({j,m})))}
   else if(d.tick){const x=lineOf(d.tick.replace('|','_'));if(!x)return;ticked(x.m)?undone([tid(x.m)]):done([x])}
