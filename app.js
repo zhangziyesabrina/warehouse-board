@@ -1,9 +1,9 @@
 {
 const $=i=>document.getElementById(i), esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'), F=n=>Number(n).toLocaleString('en-US');
-const SMALL=['WA','WB'], ZONES=['S','T','U','Z','P','WA','WB'], NAMES={S:'S 区',T:'T 区',U:'U 区',Z:'Z 区',P:'P 区',WA:'WA 区',WB:'WB 区'};
-const parse=b=>{const m=/^([A-Z]+)(\d+)-(\d+)-(\d+)$/.exec(b);return m&&ZONES.includes(m[1])?{z:m[1],a:+m[2],b:+m[3],l:+m[4]}:null}, p2=n=>String(n).padStart(2,'0'), code=(z,a,b,l)=>z+p2(a)+'-'+p2(b)+'-'+p2(l);
+const SMALL=['WA','WB'], ZONES=['S','T','U','Z','P','A','WA','WB'], NAMES={A:'A 区',S:'S 区',T:'T 区',U:'U 区',Z:'Z 区',P:'P 区',WA:'WA 区',WB:'WB 区'};
+const parse=b=>{const m=/^([A-Z]+)(\d+)-(\d+)-(\d+)$/.exec(b)||/^(A)(\d+)-(\d+)()$/.exec(b);return m&&(m[1]==='A')===!m[4]&&ZONES.includes(m[1])?{z:m[1],a:+m[2],b:+m[3],l:+m[4]||1}:null}, p2=n=>String(n).padStart(2,'0'), code=(z,a,b,l)=>z+p2(a)+'-'+p2(b)+(z==='A'?'':'-'+p2(l)); // A 区的编号没有层
 // rows: [库位, 货品编码, 总库存, 占用, 批次, 失效日期, 良品1/0]; names: 编码 -> [名称, 其他条码]
-let base=null, snap={id:'base',label:'—',at:null,rows:[],names:{}}, db=null, live=false, marks={}, moves={}, ticks={}, diffs={}, cfg={z:false}, M=null, pending=null;
+let base=null, snap={id:'base',label:'—',at:null,rows:[],names:{}}, db=null, live=false, marks={}, moves={}, ticks={}, diffs={}, bins=null, cfg={z:false}, M=null, pending=null;
 const ui={zone:'WA',aisle:0,pick:'',limit:20};
 
 // ticks：谁点了“完成”，大家实时看到，换新库存后清掉；n 是实际件数，和系统一样时不写
@@ -22,6 +22,11 @@ function grid(){ // 库位骨架：初始导出和当前导出里出现过的库
   for(const r of [...base.rows,...snap.rows]){const p=parse(r[0]);if(!p)continue;const k=p.z+'|'+p.a,o=A[k]??={z:p.z,a:p.a,s:new Set};o.s.add(p.b*100+p.l)}
   const lv={};for(const o of Object.values(A))for(const c of o.s)(lv[o.z]??=new Set).add(c%100);
   const G=[];
+  if(bins){ // 有 WMS 的库位主数据：库位以它为准。最大有货编号以外的、整条没放过货的，先列为没用过
+    for(const [k,gs] of Object.entries(bins.a)){const m=/^([A-Z]+)(\d+)$/.exec(k);if(!m||!ZONES.includes(m[1]))continue;const z=m[1],a=+m[2],u=A[z+'|'+a],mx=u?Math.max(...[...u.s].map(c=>Math.floor(c/100))):0;
+      for(const [L,bm] of gs)for(let i=0;i<bm.length;i++)if(bm[i]==='1')for(const l of L)G.push({id:code(z,a,i+1,l),z,a,b:i+1,l,none:i+1>mx,nu:!mx})}
+    const has=new Set(G.map(g=>g.id));for(const r of snap.rows){const p=parse(r[0]);if(p&&!has.has(r[0])){has.add(r[0]);G.push({id:r[0],z:p.z,a:p.a,b:p.b,l:p.l,none:false})}}
+    return G}
   for(const o of Object.values(A)){
     if(o.s.size<8)continue; // 零星几个库位的巷道，看不出规律，不推算
     const bays=[...new Set([...o.s].map(c=>Math.floor(c/100)))],mx=Math.max(...bays),odd=bays.some(b=>b%2),even=bays.some(b=>b%2===0);
@@ -30,6 +35,7 @@ function grid(){ // 库位骨架：初始导出和当前导出里出现过的库
   }
   return G;
 }
+const openKey=g=>g.nu||!['S','T','U','Z'].includes(g.z)?g.z+p2(g.a):g.z, cap=z=>bins?.mx?.[z]??(['S','T','U','Z','P'].includes(z)?2:1);
 function build(){
   const raw=new Map,sku=new Map;
   for(const r of snap.rows){if(!raw.has(r[0]))raw.set(r[0],[]);raw.get(r[0]).push(r);if(!sku.has(r[1]))sku.set(r[1],[]);sku.get(r[1]).push(r)}
@@ -41,7 +47,7 @@ function build(){
   for(const g of G){const o=lvl[g.z+g.l]??=[0,0];o[1]++;if(raw.has(g.id))o[0]++}
   const stat={};
   for(const g of G){const k=marks[g.id];
-    g.s=now.has(g.id)?'occ':k?.s==='bad'?'bad':k?.s==='used'&&k.snap===snap.id?'used':k?.s!=='ok'&&(g.none||lvl[g.z+g.l][0]/lvl[g.z+g.l][1]<.6)?'check':'empty';
+    g.s=now.has(g.id)?'occ':k?.s==='bad'?'bad':k?.s==='used'&&k.snap===snap.id?'used':k?.s!=='ok'&&(g.none&&!cfg.open?.[openKey(g)]||!bins&&lvl[g.z+g.l][0]/lvl[g.z+g.l][1]<.6)?'check':'empty';
     const o=stat[g.z]??={n:0,occ:0,empty:0,check:0,bad:0};o.n++;o[g.s==='used'?'occ':g.s]++}
   const big=['S','T','U',...(cfg.z?['Z']:[])],jobs=[],zoneOf=b=>parse(b)?.z;
   for(const [k,rs] of sku){
@@ -100,7 +106,7 @@ function overview(){
   const by={};for(const g of M.G){const o=by[g.z+'|'+g.a]??=[0,0];o[1]++;if(g.s==='empty')o[0]++}
   $('heat').innerHTML=ZONES.map(z=>{const as=[...new Set(M.G.filter(g=>g.z===z).map(g=>g.a))].sort((a,b)=>a-b);
     let h='';for(let i=0;i<as.length;i+=16){h+=`<b>${i?'':z}</b>`;for(let j=i;j<i+16;j++){const a=as[j];if(a==null){h+='<span></span>';continue}const [e,n]=by[z+'|'+a],r=Math.min(1,e/n*2.6);h+=`<button data-a="${z}|${a}" aria-label="${z}${p2(a)} 巷道，${e} 个空位" style="background:color-mix(in srgb,var(--blue) ${e?Math.round(16+r*84):0}%,var(--bg));color:${r>.5?'var(--on)':'var(--ink)'}">${e}<small>${p2(a)}</small></button>`}}return h}).join('');
-  const ck=sum(ZONES,'check');$('checkNote').textContent=ck?`另有 ${F(ck)} 个库位没有算进来，主要在 WB 第 1 层：那一层约一半都没有库存记录，可能是真空着，也可能根本不能放货，要先到现场核实。`:'';
+  const ck=sum(ZONES,'check');$('checkNote').textContent=ck&&bins?`另有 ${F(ck)} 个库位在 WMS 里有编号，但是看板一直没见到有货，没有算进空位。到现场确认能放货以后，在货架图上点一下就会算进来。`:ck?`另有 ${F(ck)} 个库位没有算进来，主要在 WB 第 1 层：那一层约一半都没有库存记录，可能是真空着，也可能根本不能放货，要先到现场核实。`:'';
   $('bars').innerHTML=ZONES.filter(z=>M.stat[z]).map(z=>{const s=M.stat[z],n=s.occ+s.empty;return `<div class="bar"><b>${NAMES[z]}</b><i><i style="width:${s.empty/n*100}%"></i></i><span>${F(s.empty)} 空，有货 ${s.empty?Math.min(99.9,s.occ/n*100).toFixed(1):100}%</span></div>`}).join('');
   const all=Object.values(moves),td=total(all.filter(m=>dayOf(m.at)===dayOf(Date.now()))),ta=total(all);
   $('doneK').innerHTML=[['今天',td],['累计',ta]].map(([n,t])=>`<p><b>${n}</b>　${F(t.g)} 单，${F(t.q)} 件，清空 ${F(t.n)} 个小库位</p>`).join('')+(M.wait.length?`<p>另有 ${F(M.wait.length)} 单刚做完，等下次更新库存核对</p>`:'');
@@ -109,14 +115,14 @@ function overview(){
 }
 const qty=id=>(M.now.get(id)||[]).reduce((n,r)=>n+r[2],0), sideOf=b=>b%2?'右手边':'左手边';
 // 照片确认过 WA02：每组 2 个编号；4 层的巷道照此处理，5 层的按每组 3 个画，等现场确认
-function where(id){const p=parse(id);if(!p)return'';const four=p.z==='WA'&&p.a<=7;return SMALL.includes(p.z)?`${p.z}${p2(p.a)} 巷道，${sideOf(p.b)}，${four?`从巷道牌数第 ${Math.ceil(Math.ceil(p.b/2)/2)} 组，`:''}第 ${p.l} 层`:`${p.z}${p2(p.a)} 巷道，${sideOf(p.b)}第 ${Math.ceil(p.b/2)} 个托盘`}
+function where(id){const p=parse(id);if(!p)return'';const four=p.z==='WA'&&p.a<=7;return SMALL.includes(p.z)?`${p.z}${p2(p.a)} 巷道，${sideOf(p.b)}，${four?`从巷道牌数第 ${Math.ceil(Math.ceil(p.b/2)/2)} 组，`:''}第 ${p.l} 层`:p.z==='A'?`A 区 ${p2(p.a)} 排，第 ${p.b} 个托盘`:`${p.z}${p2(p.a)} 巷道，${sideOf(p.b)}第 ${Math.ceil(p.b/2)} 个托盘`}
 // 格子下面写编号，一行，不写 ATC-（Sabrina 要求）
 const binNo=x=>`<small>${x.id}</small>`;
 // 画一条巷道，俯视：人从左往右走进巷道，上面是左手边，下面是右手边。货架图和空位核对共用
 function laneHTML(g,name,sm,cell,note){
-  const L=[...new Set(g.map(x=>x.l))].sort((a,b)=>b-a),per=!sm?99:L.length>4?3:2,by=[0,1].map(o=>[...new Set(g.filter(x=>x.b%2===o).map(x=>x.b))].sort((a,b)=>a-b)),len=Math.max(by[0].length,by[1].length),m=new Map(g.map(x=>[x.b*100+x.l,x]));
+  const L=[...new Set(g.map(x=>x.l))].sort((a,b)=>b-a),per=!sm?99:L.length>4?3:2,one=g[0]?.z==='A',by=[0,1].map(o=>[...new Set(g.filter(x=>one?o:x.b%2===o).map(x=>x.b))].sort((a,b)=>a-b)),len=Math.max(by[0].length,by[1].length),m=new Map(g.map(x=>[x.b*100+x.l,x]));
   const side=o=>{const B=by[o],S=[];if(!B.length)return'';for(let i=0;i<len;i+=per)S.push(Array.from({length:Math.min(per,len-i)},(_,k)=>B[i+k]));
-    const head=`<h3 class="hd">${sideOf(o||2)}（${o?'单号':'双号'}）<span class="mute" style="font-weight:400">${note(o)}</span></h3>`;
+    const head=one?`<h3 class="hd">按编号从小到大<span class="mute" style="font-weight:400">${note(null)}</span></h3>`:`<h3 class="hd">${sideOf(o||2)}（${o?'单号':'双号'}）<span class="mute" style="font-weight:400">${note(o)}</span></h3>`;
     return (o?'':head)+`<div class="shelf${sm?'':o?' floor odd':' floor'}">${S.map(c=>`<div class="bay" style="grid-template-columns:repeat(${c.length},minmax(100px,1fr));flex-grow:${c.length}">${L.map(l=>c.map(b=>{const x=m.get(b*100+l);return x?cell(x,b,l):'<i></i>'}).join('')).join('')}</div>`).join('')}</div>`+(o?head:'')};
   return `<div class="shelfw"><div class="lane">${side(0)}<div class="walk"><span><b>${name}</b> 巷道口，往里走</span><i></i></div>${side(1)}</div></div>`}
 function racks(){
@@ -126,10 +132,11 @@ function racks(){
   $('aisle').innerHTML=as.map(a=>`<option value="${a}"${a===ui.aisle?' selected':''}>${p2(a)}（${cnt(a)}）</option>`).join('');
   const g=M.G.filter(x=>x.z===ui.zone&&x.a===ui.aisle),L=[...new Set(g.map(x=>x.l))].sort((a,b)=>b-a),mx=Math.max(...g.map(x=>x.b)),sm=SMALL.includes(ui.zone),name=ui.zone+p2(ui.aisle),mvN=g.filter(x=>M.go.has(x.id)).length,ftN=g.filter(x=>M.go.has(x.id)&&M.first.has(x.id)).length;
   $('rackH').textContent=`${name}：${cnt(ui.aisle)} 个空位${mvN?`，${mvN} 个可以移${ftN?`，其中 ${ftN} 个先移`:''}`:''}`;
-  $('rackN').textContent=`站在巷道口往里走：左手边是双号，右手边是单号，都从小到大往里数。${sm?`最上面是第 ${L[0]} 层，最下面是第 1 层。`:'这个区是地面托盘，只有一层，标签贴在黄线边上。'}`;
+  $('rackN').textContent=ui.zone==='A'?'A 区还没到现场看过，先按编号从 01 排到 20。现场怎么摆，确认后再改。':`站在巷道口往里走：左手边是双号，右手边是单号，都从小到大往里数。${sm?`最上面是第 ${L[0]} 层，最下面是第 1 层。`:'这个区是地面托盘，只有一层，标签贴在黄线边上。'}`;
   const T={occ:'有货',used:'刚被占用',move:'先移走',may:'可以移',empty:'空位',check:'待核实',bad:'不能用'},old=[...document.querySelectorAll('.shelfw')].map(e=>e.scrollLeft),same=ui.drawn===name;
   $('racks').innerHTML=laneHTML(g,name,sm,(x,b,l)=>{const k=M.go.has(x.id)&&x.s==='occ'?M.first.has(x.id)?'move':'may':x.s;
-    return `<button data-bin="${x.id}" class="cell ${k}${ui.pick===x.id?' on':''}" aria-label="${x.id} ${T[k]}"><span>${k==='empty'?'空':k==='check'?'？':k==='bad'?'×':k==='used'?'占用':F(qty(x.id))}</span>${binNo(x)}</button>`},o=>`　${g.filter(x=>x.b%2===o&&x.s==='empty').length} 个空位`);
+    return `<button data-bin="${x.id}" class="cell ${k}${ui.pick===x.id?' on':''}" aria-label="${x.id} ${T[k]}"><span>${k==='empty'?'空':k==='check'?'？':k==='bad'?'×':k==='used'?'占用':F(qty(x.id))+(cap(x.z)>1&&new Set((M.now.get(x.id)||[]).map(r=>r[1])).size<cap(x.z)?`<em>1/${cap(x.z)}</em>`:'')}</span>${binNo(x)}</button>`},o=>`　${g.filter(x=>(o==null||x.b%2===o)&&x.s==='empty').length} 个空位`);
+  {const nu=g.filter(x=>x.s==='check'&&x.none),k=nu[0]&&openKey(nu[0]),c=k?M.G.filter(x=>x.s==='check'&&x.none&&openKey(x)===k).length:0;$('rackU').innerHTML=c?`<p>虚线“？”的库位在 WMS 里有编号，但是看板一直没见到有货。先看一眼现场能不能用。</p>${boss()?`<button data-op="${k}">${k} 这 ${c} 个都能放货</button>`:''}`:''}
   document.querySelector('.shelfw').scrollLeft=same?old[0]||0:0;
   ui.drawn=name;pick();
 }
@@ -184,11 +191,11 @@ function list(){
   const A=f==='ready'?l.filter(isTop):[],B=l.filter(j=>!A.includes(j)),open=A.flatMap(j=>j.left.filter(m=>!ticked(m))),nb=open.length,nq=open.reduce((s,m)=>s+m.q,0);
   $('jobs').innerHTML=(A.length?`<div class="first"><h3>先移这 ${A.length} 单</h3><p>只要搬 <b>${F(nq)}</b> 件，就能空出 <b>${F(nb)}</b> 个小库位</p></div>`+A.map(jobHTML).join('')+(B.length?`<h3 class="rest">其他可以移的 ${F(B.length)} 单</h3>`:''):'')+B.slice(0,ui.limit).map(jobHTML).join('')||'<p>没有符合的商品。</p>';$('more').hidden=B.length<=ui.limit;
 }
-// 空位核对：分到的巷道里，推算是空的和待核实的库位，逐个到现场看
-const aisleBins=k=>{const m=/^([A-Z]+)(\d+)$/.exec(k);return M.G.filter(g=>g.z===m[1]&&g.a===+m[2]&&!M.now.has(g.id)).sort((a,b)=>Math.ceil(a.b/2)-Math.ceil(b.b/2)||a.b-b.b||a.l-b.l)};
+// 巡查：分到的巷道整条看一遍。marks 里 t:1 是巡查点的：used 空位里有货，odd 混进了别的货，fixed 已放回去
+const aisleAll=k=>{const m=/^([A-Z]+)(\d+)$/.exec(k);return M.G.filter(g=>g.z===m[1]&&g.a===+m[2])}, found=w=>Object.values(marks).filter(m=>m.t&&(m.s==='used'||m.s==='odd')&&(m.w||'')===w&&parse(m.bin)).sort((a,b)=>a.bin<b.bin?-1:1);
 const seen=(k,id)=>{const m=marks[id];return m&&m.at>=(assign['aisle_'+k]?.at||0)?m:null};
-// 整条巷道看完：aisles/WA01 {r:[{w,at,n,u}]}，n 是看过几个，u 是里面有货的。30 天内看过的不再推荐
-const aLast=k=>aisles[k]?.r?.at(-1), aDone=k=>{const l=aLast(k);return!!l&&l.at>=(assign['aisle_'+k]?.at||0)}, aRecent=k=>(aLast(k)?.at||0)>Date.now()-2592e6;
+// 整条巷道看完：aisles/WA01 {r:[{w,at,n,u}]}，n 是看过几个。今天看过的不再推荐，默认从最久没看的开始
+const aLast=k=>aisles[k]?.r?.at(-1), aDone=k=>{const l=aLast(k);return!!l&&l.at>=(assign['aisle_'+k]?.at||0)}, aRecent=k=>dayOf(aLast(k)?.at||0)===dayOf(Date.now());
 const taskOf=w=>{const jobs=M.jobs.filter(j=>j.to&&j.left.length&&jobOf(j)===w),ais=Object.keys(assign).filter(k=>k.startsWith('aisle_')&&assign[k].w===w).map(k=>k.slice(6)).filter(k=>!aDone(k)||dayOf(aLast(k).at)===dayOf(Date.now())).sort();return{jobs,ais}};
 // 盘点：移库确认后的目标库位，各数一遍。员工看不到系统数量；对不上就换一个人再数，两次都不对进“数量不对”
 function cntList(){
@@ -201,13 +208,16 @@ const cOpen=c=>c.st==='new'||c.st==='again', cWho=c=>assign['cnt_'+c.k]?.w||'';
 function mineV(){
   const w=my();$('whoBox').hidden=!!w;if(!w){$('mineB').innerHTML='';return}
   const {jobs,ais}=taskOf(w),todo=jobs.filter(j=>!fin(j)),dn=jobs.filter(fin);let h='';
-  if(!jobs.length&&!ais.length&&!cntList().some(c=>cWho(c)===w&&cOpen(c)))h='<p>现在没有分给你的任务。可以做还没有人领的移库单。</p><button class="go" data-tf="ready" style="margin-top:12px">看移库单</button>';
+  if(!jobs.length&&!ais.length&&!found(w).length&&!cntList().some(c=>cWho(c)===w&&cOpen(c)))h='<p>现在没有分给你的任务。可以做还没有人领的移库单。</p><button class="go" data-tf="ready" style="margin-top:12px">看移库单</button>';
   if(jobs.length)h+=`<h2>移库：还有 ${F(todo.length)} 单，做完 ${F(dn.length)} 单</h2>`+todo.map(jobHTML).join('')+(dn.length?`<h3 class="rest">我做完的 ${F(dn.length)} 单</h3>`+dn.map(jobHTML).join(''):'');
   const cs=cntList().filter(c=>cWho(c)===w&&cOpen(c));
   if(cs.length)h+=`<h2 style="margin-top:32px">盘点：还有 ${F(cs.length)} 个库位</h2><p class="mute">到库位把这个商品全部数一遍，填一共几件。别的商品不用数。</p>`+cs.map(c=>`<div class="ck"><div><b>ATC-${esc(c.to)}</b><small>${where(c.to)}</small><strong data-no>${esc(c.name)}</strong><small data-no>${esc(c.sku)}</small></div><div class="row"><input class="cq" data-cq="${esc(c.k)}" type="number" inputmode="numeric" min="0" aria-label="一共几件"><button class="go" data-cs="${esc(c.k)}">保存</button></div></div>`).join('');
+  const F0=found(w);
+  if(ais.length||F0.length)h+=`<h2 style="margin-top:32px">巡查：${ais.some(k=>!aDone(k))?`还有 ${ais.filter(k=>!aDone(k)).length} 条巷道`:'都看完了'}</h2>`;
+  if(F0.length)h+=`<div class="fx"><h3>还有 ${F0.length} 个要放回原位</h3><p>用 PDA 扫一下这件货，看它属于哪个库位，送回去，再点“放回去了”。</p>${F0.map(m=>{const rs=M.now.get(m.bin)||[];return`<div class="ck"><div><b>ATC-${m.bin}</b><small>${where(m.bin)}</small>${rs.length?`<small>系统里这里只应该有：</small>${rs.map(r=>`<strong data-no>${esc((snap.names[r[1]]?.[0]||r[1]).slice(0,60))} × ${F(r[2])}</strong>`).join('')}`:'<small>系统里这里应该是空的</small>'}</div><div class="row"><button class="go" data-fd="${m.bin}">放回去了</button></div></div>`}).join('')}</div>`;
   if(ais.length){const op=ais.filter(k=>!aDone(k)),dk=ais.filter(aDone);if(!op.includes(ui.ma))ui.ma=op[0]||'';const c=ui.ma;
-    h+=`<h2 style="margin-top:32px">空位核对：${op.length?`还有 ${op.length} 条巷道`:'都看完了'}</h2>`;
-    if(c){const B=aisleBins(c),us=B.filter(g=>seen(c,g.id)?.s==='used');h+=`${op.length>1?`<div class="row" style="margin-top:10px">${op.map(k=>`<button data-ma="${k}" aria-pressed="${k===c}"${k===c?' class="go"':''}>${k}</button>`).join('')}</div>`:''}<div class="ab">${B.length?`<p>蓝色的应该是空的。<b>里面有货的才点一下</b>，空的不用点。</p><p class="mute">棕色的有货，数字是系统里的件数。往右滑，一直看到巷道尽头。</p>${laneHTML(M.G.filter(g=>g.z+p2(g.a)===c),c,SMALL.includes(B[0].z),(x,b,l)=>{const n=`${binNo(x)}`,u=seen(c,x.id)?.s==='used';return M.now.has(x.id)||x.s==='bad'?`<i class="cell ${x.s==='bad'?'bad':'occ'} dim"><span>${x.s==='bad'?'×':F(qty(x.id))}</span>${n}</i>`:`<button data-ck="${x.id}|${u?'':'used'}" class="cell ${u?'move':'empty'}" aria-pressed="${u}" aria-label="${x.id} ${u?'有货':'空位'}"><span>${u?'有货!':'空'}</span>${n}</button>`},o=>`　${B.filter(x=>x.b%2===o).length} 个空位`)}${us.length?`<p>你点了有货的：<b class="why" data-no>${us.map(g=>'ATC-'+g.id).join(', ')}</b></p>`:''}`:'<p>系统里没有空位，走一遍看看就行。</p>'}<button class="go big" data-ad="${c}">${c} 看完了</button>${op.length>1?`<button class="big" data-ad="${op.join(' ')}">${op.length} 条巷道全部看完了</button>`:''}</div>`}
+    if(c){const B=aisleAll(c);h+=`${op.length>1?`<div class="row" style="margin-top:10px">${op.map(k=>`<button data-ma="${k}" aria-pressed="${k===c}"${k===c?' class="go"':''}>${k}</button>`).join('')}</div>`:''}<div class="ab"><p>每个库位看一眼。<b>空的里面有货，或者混进了别的货，才点一下</b>，没问题的不用点。</p><p class="mute">蓝色的应该是空的。棕色的有货，数字是系统里的件数。往右滑，一直看到巷道尽头。</p>${laneHTML(B,c,SMALL.includes(B[0].z),(x,b,l)=>{const m=seen(c,x.id),oc=M.now.has(x.id),u=m?.t&&(m.s==='used'||m.s==='odd'),fx=m?.s==='fixed';
+      return x.s==='bad'?`<i class="cell bad dim"><span>×</span>${binNo(x)}</i>`:`<button data-ck="${x.id}|${u?'':oc?'odd':'used'}" class="cell ${u?'move':oc?'occ dim':'empty'}" aria-pressed="${!!u}" aria-label="${x.id} ${oc?'有货':'空位'}"><span>${u?oc?'别的货':'有货!':fx?'✓':oc?F(qty(x.id)):'空'}</span>${binNo(x)}</button>`},o=>`　${B.filter(x=>(o==null||x.b%2===o)&&!M.now.has(x.id)).length} 个空位`)}<button class="go big" data-ad="${c}">${c} 看完了</button>${op.length>1?`<button class="big" data-ad="${op.join(' ')}">${op.length} 条巷道全部看完了</button>`:''}</div>`}
     if(dk.length)h+=`<p class="mute" style="margin-top:14px">今天看完的：<b data-no>${aSpan(dk)}</b></p>`}
   const sw=()=>$('mineB').querySelector('.shelfw'),sx=ui.mx===ui.ma&&sw()?.scrollLeft||0;$('mineB').innerHTML=h;ui.mx=ui.ma;if(sx&&sw())sw().scrollLeft=sx;
 }
@@ -236,21 +246,21 @@ function assignV(){
   if(!boss()){$('asgB').innerHTML='';return}
   const nos=l=>l.filter(j=>!jobOf(j)).map(j=>j.no),f1=nos(M.ready),f2=nos(M.check.filter(j=>j.to));$('aFree').textContent=`还没分配：要移的 ${f1.length?spans(f1):'没有'}；先核对的 ${f2.length?spans(f2):'没有'}`;
   const z=$('aZ').value||'WA',as=[...new Set(M.G.filter(g=>g.z===z).map(g=>g.a))].sort((a,b)=>a-b),free=as.filter(a=>{const k=z+p2(a);return!aRecent(k)&&!(assign['aisle_'+k]?.w&&!aDone(k))}),dn=as.filter(a=>aRecent(z+p2(a))),sg=z+'|'+free+'|'+dn;
-  if(ui.az!==sg){const kp=ui.at===z?[$('a1').value,$('a2').value]:null;ui.az=sg;$('a1').innerHTML=$('a2').innerHTML=as.map(a=>`<option value="${a}">${z}${p2(a)}${dn.includes(a)?' ✓':''}</option>`).join('');
-    let e=free[0]??as[0];const f=e;while(e<f+4&&free.includes(e+1))e++;[$('a1').value,$('a2').value]=kp||[f,e]}
+  if(ui.az!==sg){const kp=ui.at===z?[$('a1').value,$('a2').value]:null;ui.az=sg;$('a1').innerHTML=$('a2').innerHTML=as.map(a=>`<option value="${a}">${z}${p2(a)}${dn.includes(a)?' ✓':aLast(z+p2(a))?' · '+dayOf(aLast(z+p2(a)).at).slice(5):''}</option>`).join('');
+    const la=a=>aLast(z+p2(a))?.at||0;let e=free.length?free.reduce((x,a)=>la(a)<la(x)-36e5?a:x):as[0];const f=e;while(e<f+4&&free.includes(e+1))e++;[$('a1').value,$('a2').value]=kp||[f,e]}
   const sp=l=>l.length?aSpan(l.map(a=>z+p2(a))):'没有';$('aNo').textContent=sp(free);$('aYes').textContent=sp(dn)
   const C=cntNo();
-  if(!(document.activeElement?.dataset.tr&&Date.now()-ui.trAt<15000))$('asgB').innerHTML=[...CREW,'Sabrina',SPARE].map(w=>{const mc=C.filter(c=>cWho(c)===w),mo=mc.filter(cOpen).length;const {jobs,ais}=taskOf(w),d=jobs.filter(fin).length,ao=ais.filter(k=>!aDone(k)),ad=ais.filter(aDone),au=ais.flatMap(k=>aDone(k)?aLast(k).u||[]:aisleBins(k).filter(g=>seen(k,g.id)?.s==='used').map(g=>g.id));
-    return `<div class="cw"><h3>${w}</h3>${jobs.length?`<div class="jh"><p>移库：还有 ${jobs.length-d} 单${jobs.length-d?`（<b>${spans(jobs.filter(j=>!fin(j)).map(j=>j.no))}</b>）`:''}，做完 ${d} 单</p><div class="row">${jobs.length>d?trSel('j',w):''}<button data-unj="${w}">取消移库</button></div></div>`:''}${ais.length?`<div class="jh"><p>${ao.length?`空位核对：还没看完 <b>${aSpan(ao)}</b>`:'空位核对：都看完了'}${ad.length?`<br>今天看完的：<b>${aSpan(ad)}</b>`:''}${au.length?`<br><span class="why">应该空但是有货：<b>${au.map(x=>'ATC-'+x).join('、')}</b></span>`:''}</p>${ao.length?`<div class="row">${trSel('a',w)}<button data-una="${w}">取消空位</button></div>`:''}</div>`:''}${mc.length?`<div class="jh"><p>盘点：还有 ${mo} 个${mo?`（<b>${spans(mc.filter(cOpen).map(c=>c.no))}</b>）`:''}，做完 ${mc.length-mo} 个</p><div class="row">${mo?trSel('c',w):''}<button data-unc="${w}">取消盘点</button></div></div>`:''}${!jobs.length&&!ais.length&&!mc.length?'<p class="mute">还没有任务</p>':''}</div>`.repeat(CREW.includes(w)||jobs.length||ais.length||mc.length?1:0)}).join('');
+  if(!(document.activeElement?.dataset.tr&&Date.now()-ui.trAt<15000))$('asgB').innerHTML=[...CREW,'Sabrina',SPARE].map(w=>{const mc=C.filter(c=>cWho(c)===w),mo=mc.filter(cOpen).length;const {jobs,ais}=taskOf(w),d=jobs.filter(fin).length,ao=ais.filter(k=>!aDone(k)),ad=ais.filter(aDone),au=found(w).map(m=>m.bin);
+    return `<div class="cw"><h3>${w}</h3>${jobs.length?`<div class="jh"><p>移库：还有 ${jobs.length-d} 单${jobs.length-d?`（<b>${spans(jobs.filter(j=>!fin(j)).map(j=>j.no))}</b>）`:''}，做完 ${d} 单</p><div class="row">${jobs.length>d?trSel('j',w):''}<button data-unj="${w}">取消移库</button></div></div>`:''}${ais.length||au.length?`<div class="jh"><p>${ao.length?`巡查：还没看完 <b>${aSpan(ao)}</b>`:'巡查：都看完了'}${ad.length?`<br>今天看完的：<b>${aSpan(ad)}</b>`:''}${au.length?`<br><span class="why">放错位置，还没放回去：<b>${au.map(x=>'ATC-'+x).join('、')}</b></span>`:''}</p>${ao.length?`<div class="row">${trSel('a',w)}<button data-una="${w}">取消巡查</button></div>`:''}</div>`:''}${mc.length?`<div class="jh"><p>盘点：还有 ${mo} 个${mo?`（<b>${spans(mc.filter(cOpen).map(c=>c.no))}</b>）`:''}，做完 ${mc.length-mo} 个</p><div class="row">${mo?trSel('c',w):''}<button data-unc="${w}">取消盘点</button></div></div>`:''}${!jobs.length&&!ais.length&&!au.length&&!mc.length?'<p class="mute">还没有任务</p>':''}</div>`.repeat(CREW.includes(w)||jobs.length||ais.length||au.length||mc.length?1:0)}).join('');
   const T=perf($('aD').value);
-  $('asgP').innerHTML='<thead><tr><th>员工</th><th>移库单</th><th>清空库位</th><th>件数</th><th>库存核对过</th><th>看过的空位</th><th>盘点库位</th></tr></thead><tbody>'+T.map(r=>`<tr><td>${r.w||'没选名字'}</td>${['j','n','q','ok','c','p'].map(k=>`<td>${F(r[k])}</td>`).join('')}</tr>`).join('')+'</tbody>';
+  $('asgP').innerHTML='<thead><tr><th>员工</th><th>移库单</th><th>清空库位</th><th>件数</th><th>库存核对过</th><th>巡查库位</th><th>盘点库位</th></tr></thead><tbody>'+T.map(r=>`<tr><td>${r.w||'没选名字'}</td>${['j','n','q','ok','c','p'].map(k=>`<td>${F(r[k])}</td>`).join('')}</tr>`).join('')+'</tbody>';
 }
 // 每人做了多少：上传库存时存进 log，加上这次上传以后的
 const qtyOf=()=>new Map(snap.rows.map(r=>[r[1]+'_'+r[0],r[2]]));
 function tally(T,M0,okSet,Q,to){ // 返回 [{w,d,j,n,q,ok,c}]
   const o={},g=(w,at)=>o[w+'|'+dayOf(at)]??={w,d:dayOf(at),J:new Set,n:0,q:0,ok:0,c:0};
   for(const [k,t] of T){const r=g(t.w||'',t.at);r.n++;r.q+=t.n??Q.get(k)??0;r.J.add(t.sku+'|'+(to.get(k)||''));if(okSet.has(k))r.ok++}
-  for(const m of M0)if(['ok','used','bad'].includes(m.s)&&m.w)g(m.w,m.at).c++;
+  for(const m of M0)if(['ok','used','bad'].includes(m.s)&&m.w&&!m.t)g(m.w,m.at).c++;
   return Object.values(o).map(({J,...r})=>({...r,j:J.size}))}
 const toOf=()=>new Map(M.jobs.flatMap(j=>j.mv.map(m=>[tid(m),j.to])));
 function perf(days){
@@ -268,7 +278,7 @@ function notes(){
   $('nt').innerHTML='<thead><tr><th>区</th><th>应该有</th><th>有货</th><th>待核实</th><th>不能用</th><th>空位</th></tr></thead><tbody>'+[...ZONES.filter(z=>M.stat[z]).map(z=>[NAMES[z],[z]]),['合计',ZONES]].map(([n,zs])=>`<tr><td>${n}</td>${K.map(k=>`<td>${F(sum(zs,k))}</td>`).join('')}</tr>`).join('')+'</tbody>';
   const B=['S','T','U'];$('nBig').textContent=`S、T、U 应该有 ${F(sum(B,'n'))} 个库位，${F(sum(B,'occ'))} 个有货，全空的有 ${F(sum(B,'empty'))} 个。有货的库位里可能还放得下，要到现场看。`;
   $('nZ').textContent=`${cfg.z?'S、T、U、Z':'S、T、U'} 大库位里已经有同款库存。${cfg.z?'Z 区目前算大库位。':'Z 区目前不算大库位，可以在“移库”页勾选。'}`;
-  $('nCk').textContent=`有 ${F(sum(ZONES,'check'))} 个库位待核实，没有算进空位。某一层有货的不到六成，或者小库位里某个编号整列都没有记录，就先列为待核实，主要在 WB 第 1 层。`;
+  $('nCk').textContent=bins?`有 ${F(sum(ZONES,'check'))} 个库位在 WMS 里有编号，但是看板一直没见到有货，没有算进空位。`:`有 ${F(sum(ZONES,'check'))} 个库位待核实，没有算进空位。某一层有货的不到六成，或者小库位里某个编号整列都没有记录，就先列为待核实，主要在 WB 第 1 层。`;
 }
 const VIEWS=['overview','inbound','transfer','outbound','notes','mine','assign','count'];
 // 编号只给分配任务用：从 1 开始，和移库页的顺序一样。停在移库、分配任务这两页时不变，免得别人刚做完一单，编号就错开
@@ -283,7 +293,7 @@ function route(){let v=VIEWS.includes(location.hash.slice(1).split('&')[0])?loca
   for(const a of document.querySelectorAll('nav a')){const on=a.hash==='#'+v;if(on)a.parentNode.scrollLeft=a.offsetLeft-a.parentNode.offsetLeft-40;on?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')}
   const rb=$('rackBox'),home=v==='overview'?$('rackHere'):$('v-inbound');if(rb.parentNode!==home)home.append(rb);
   for(const k of VIEWS)$('v-'+k).hidden=k!==v;return v}
-function render(){if(!M)return;const bx=$('fixN'),kv=bx?.value,fo=bx&&document.activeElement===bx;const cq=[...document.querySelectorAll('[data-cq]')].filter(e=>e.value||e===document.activeElement).map(e=>[e.dataset.cq,e.value,e===document.activeElement]),v=route();number(v);if(v!=='assign'&&v!=='count')ui.ck='';for(const [id,k] of [['jobs','transfer'],['mineB','mine'],['topT','overview']])if(k!==v)$(id).innerHTML='';({overview,inbound,transfer,outbound,notes,mine:mineV,assign:assignV,count:countV})[v]();for(const [k,x,f] of cq){const e=document.querySelector(`[data-cq="${k}"]`);if(e){e.value=x;if(f)e.focus()}}{const b=$('fixN');if(b&&bx){b.value=kv;if(fo)b.focus()}}{const t=my()?taskOf(my()):null,n=t?t.jobs.filter(j=>!fin(j)).length+t.ais.filter(k=>!aDone(k)).length+cntList().filter(c=>cWho(c)===my()&&cOpen(c)).length:0;$('n-mine').textContent=n?`我的任务 ${n}`:'我的任务'}
+function render(){if(!M)return;const bx=$('fixN'),kv=bx?.value,fo=bx&&document.activeElement===bx;const cq=[...document.querySelectorAll('[data-cq]')].filter(e=>e.value||e===document.activeElement).map(e=>[e.dataset.cq,e.value,e===document.activeElement]),v=route();number(v);if(v!=='assign'&&v!=='count')ui.ck='';for(const [id,k] of [['jobs','transfer'],['mineB','mine'],['topT','overview']])if(k!==v)$(id).innerHTML='';({overview,inbound,transfer,outbound,notes,mine:mineV,assign:assignV,count:countV})[v]();for(const [k,x,f] of cq){const e=document.querySelector(`[data-cq="${k}"]`);if(e){e.value=x;if(f)e.focus()}}{const b=$('fixN');if(b&&bx){b.value=kv;if(fo)b.focus()}}{const t=my()?taskOf(my()):null,n=t?t.jobs.filter(j=>!fin(j)).length+t.ais.filter(k=>!aDone(k)).length+found(my()).length+cntList().filter(c=>cWho(c)===my()&&cOpen(c)).length:0;$('n-mine').textContent=n?`我的任务 ${n}`:'我的任务'}
   const old=snap.at?Date.now()-snap.at>864e5:Date.now()-new Date(2026,11,27)>2*864e5;
   $('asof').textContent=!snap.at&&!snap.rows.length?'正在读取库存…':`库存数据：${snap.label}${old&&snap.at?'，已超过一天，请更新':''}${live?'':'，改动暂时只在本机显示'}`}
 const redo=()=>{if(base&&(snap.at||WH.none)){build();render()}};
@@ -294,7 +304,8 @@ async function save(path,data){
   if(!db)return;
   try{await(data?db.doc(path).set(data):db.doc(path).delete())}catch(e){toast('没有保存成功：你可能只有查看权限，或者网络断了。这个改动只在本机显示。')}
 }
-function mark(bin,s){if(s){marks[bin]={bin,s,snap:snap.id,at:Date.now()};if(my())marks[bin].w=my();save('marks/'+bin,marks[bin])}else{delete marks[bin];save('marks/'+bin,null)}redo();if($('q').value)find()}
+const saveCfg=()=>save('state/settings',{z:!!cfg.z,open:cfg.open||{}});
+function mark(bin,s,x){if(s){marks[bin]={bin,s,snap:snap.id,at:Date.now(),...x};if(my())marks[bin].w=my();save('marks/'+bin,marks[bin])}else{delete marks[bin];save('marks/'+bin,null)}redo();if($('q').value)find()}
 
 let tt;function toast(t,undo,f){$('toastT').textContent=t;ui.undo=undo;ui.undoF=f;$('toastU').hidden=!undo;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>{$('toast').hidden=true},undo?8000:15000)}
 const lineOf=k=>{for(const j of M.jobs)for(const m of j.left)if(tid(m)===k)return{j,m}};
@@ -308,14 +319,22 @@ function undone(ks){for(const k of ks){delete ticks[k];save('ticks/'+k,null);if(
 
 /* ---------- 读取导出表 ---------- */
 let lib=null;const xlsx=()=>lib??=new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=ok;s.onerror=()=>{lib=null;no(new Error('读取组件没有加载成功，请刷新再试'))};document.head.append(s)});
+// WMS 的“库位”导出：库位主数据。每条巷道存成 [[层…],'0101…']，第 n 位是编号 n 有没有
+async function readBins(J){
+  const A={},mx={};let n=0;
+  for(const r of J){const b=String(r['库位编码']).trim(),p=b.startsWith('ATC-')&&parse(b.slice(4));if(!p||r['库位状态']!=='启用')continue;((A[p.z+p2(p.a)]??={})[p.l]??=new Set).add(p.b);mx[p.z]=Math.max(mx[p.z]||1,+r['最大SKU数量']||1);n++}
+  if(n<1000)throw new Error('这份库位表里没有找到足够的货架库位，请导出全部库位。');
+  const a={};for(const [k,L] of Object.entries(A)){const g={};for(const [l,S] of Object.entries(L)){const m=Math.max(...S),s=Array.from({length:m},(_,i)=>S.has(i+1)?'1':'0').join('');(g[s]??=[]).push(+l)}a[k]=Object.entries(g).map(([s,l])=>[l,s])}
+  bins={at:Date.now(),n,a,mx};await save('state/bins',bins);redo();say(`库位表已更新：一共 ${F(n)} 个启用的库位。以后空位按这张表算。`)}
 async function readFile(f){
   if(WH.role!=='admin')return;
   if(/\.json$/i.test(f.name)){say('正在保存，请不要关闭页面…');try{await WH.importAll(JSON.parse(await f.text()));location.reload()}catch(e){console.error(e);say('这个文件读不出来')}return}
   say('正在读取 '+f.name+' …');
   try{await xlsx();const wb=XLSX.read(await f.arrayBuffer(),{type:'array'}),J=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{raw:false,defval:''});
+    if(J.length&&'库位编码'in J[0]&&'库位状态'in J[0]){await readBins(J);return}
     const need=['库位编码','货品编码','货品名称','总库存','占用库存'],miss=need.filter(k=>!J.length||!(k in J[0]));if(miss.length)throw new Error('这份表缺少列：'+miss.join('、')+'。请用 WMS 的库存明细导出。');
     const num=x=>+String(x).replace(/,/g,'')||0,rows=[],names={};
-    for(const r of J){const b=String(r['库位编码']).trim();if(!/^ATC-[A-Z]+\d+-\d+-\d+$/.test(b)||!parse(b.slice(4)))continue;const s=String(r['货品编码']).trim(),q=num(r['总库存']);if(!s||q<=0)continue;
+    for(const r of J){const b=String(r['库位编码']).trim();if(!b.startsWith('ATC-')||!parse(b.slice(4)))continue;const s=String(r['货品编码']).trim(),q=num(r['总库存']);if(!s||q<=0)continue;
       if(/E\+/i.test(s))throw new Error('货品编码变成了科学计数法，请直接用 WMS 导出的原文件，不要先用 Excel 另存。');
       names[s]??=[String(r['货品名称']).slice(0,60),String(r['货品条码']||'').split(',').map(x=>x.trim()).filter(x=>x&&x!==s)];
       rows.push([b.slice(4),s,q,num(r['占用库存']),String(r['批次号']||''),String(r['失效日期']||'').slice(0,10),(r['库存类型']??'良品')==='良品'&&(r['库存状态']??'正常')==='正常'?1:0,String(r['生产批次号']||'')])}
@@ -346,7 +365,7 @@ async function commit(){
       // 导出之后才点的完成，这份库存里还看不到，要留着，不然会重新推给别人
       for(const [id,t] of Object.entries(ticks)){if(t.snap===p.id)continue;await(t.at>p.from&&nq.has(id)?db.doc('ticks/'+id).set({...t,snap:p.id}):db.doc('ticks/'+id).delete())}
       for(const k of solved)await db.doc('diffs/'+k).delete();
-      const bins=new Set(p.rows.map(r=>r[0]));for(const [id,m] of Object.entries(marks))if(m.s==='used'&&m.snap!==p.id)await(m.at>p.from&&!bins.has(id)?db.doc('marks/'+id).set({...m,snap:p.id}):db.doc('marks/'+id).delete());
+      const inB=new Set(p.rows.map(r=>r[0]));for(const [id,m] of Object.entries(marks))if(m.s==='used'&&m.snap!==p.id)await((m.at>p.from||m.t)&&!inB.has(id)?db.doc('marks/'+id).set({...m,snap:p.id}):db.doc('marks/'+id).delete());
       for(let i=0;i<prevParts;i++)await db.doc(`snaps/${prev}/parts/p${i}`).delete();
       p.parts=parts.length;
     }catch(e){say('更新没有保存成功，看板只在本机换成了新库存。你可能只有查看权限，或者网络断了。');snap=p;settle();redo();return}}
@@ -375,6 +394,7 @@ async function connect(){
   d.collection('aisles').onSnapshot(s=>{aisles=Object.fromEntries(s.docs.map(x=>[x.id,x.data()]));redo()},err);
   d.collection('log').onSnapshot(s=>{logs=Object.fromEntries(s.docs.map(x=>[x.id,x.data()]));redo()},err);
   d.collection('moves').onSnapshot(s=>{moves=Object.fromEntries(s.docs.map(x=>[x.id,x.data()]));live=true;$('off').hidden=true;redo()},err);
+  d.doc('state/bins').onSnapshot(s=>{if(s.exists){bins=s.data();redo()}},err);
   d.doc('state/settings').onSnapshot(s=>{if(s.exists){cfg={...cfg,...s.data()};redo()}},err);
   d.doc('state/current').onSnapshot(async s=>{if(!s.exists){WH.none=1;redo();return}const c=s.data();if(c.id===snap.id)return;
     try{const ps=await Promise.all(Array.from({length:c.parts},(_,i)=>d.doc(`snaps/${c.id}/parts/p${i}`).get()));if(ps.some(x=>!x.exists))throw 0;
@@ -392,13 +412,15 @@ $('copyA').onclick=async()=>{const t=M.G.filter(g=>g.z===ui.zone&&g.a===ui.aisle
 let tm;$('q').oninput=()=>{clearTimeout(tm);tm=setTimeout(find,200)};$('tq').oninput=$('tf').onchange=$('ts').onchange=()=>{ui.limit=20;transfer()};$('more').onclick=()=>{ui.limit+=20;transfer()};
 $('asgB').addEventListener('focusin',()=>{ui.trAt=Date.now()});$('asgB').addEventListener('change',e=>{const s=e.target,to=s.value;if(!s.dataset.tr||!to)return;s.blur();handOver(...s.dataset.tr.split('|'),to)});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='fixN')document.querySelector('[data-fixok]').click()});
-$('useZ').onchange=e=>{cfg={...cfg,z:e.target.checked};save('state/settings',{z:cfg.z});redo()};
+$('useZ').onchange=e=>{cfg={...cfg,z:e.target.checked};saveCfg();redo()};
 document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;const d=t.dataset;
   if(d.ma){ui.ma=d.ma;redo()}
-  else if(d.ck){const [b,v]=d.ck.split('|');mark(b,v)}
+  else if(d.ck){const [b,v]=d.ck.split('|');mark(b,v,{t:1})}
+  else if(d.fd){const o=marks[d.fd];mark(d.fd,'fixed',{t:1});toast('记下了。',[],()=>{marks[d.fd]=o;save('marks/'+d.fd,o);redo()})}
+  else if(d.op){const o=cfg;cfg={...cfg,open:{...cfg.open,[d.op]:1}};saveCfg();redo();toast('记下了。',[],()=>{cfg=o;saveCfg();redo()})}
   else if(t.id==='aGo'){const x=+$('n1').value,y=+$('n2').value||x,w=$('aW').value,L=canAsg().filter(j=>j.no>=Math.min(x,y)&&j.no<=Math.max(x,y));if(!x||!L.length){toast('没有这几号移库单，请看上面还没分配的编号。');return}for(const j of L)setAsg('job_'+j.sku+'_'+j.to,w);$('n1').value=$('n2').value='';redo();toast(`已把 ${L.length} 单移库分给 ${w}。`)}
-  else if(t.id==='aGo2'){const z=$('aZ').value,x=+$('a1').value,y=+$('a2').value,w=$('aW2').value,L=[...new Set(M.G.filter(g=>g.z===z&&g.a>=Math.min(x,y)&&g.a<=Math.max(x,y)).map(g=>z+p2(g.a)))],N=L.filter(k=>!aRecent(k)),go=N.length?N:L;ui.at='';for(const k of go)setAsg('aisle_'+k,w);redo();toast(`已把 ${go.length} 条巷道分给 ${w}。`+(go.length<L.length?`另外 ${L.length-go.length} 条最近看过，没有再分。`:''))}
-  else if(d.ad){const now=Date.now(),ks=d.ad.split(' '),old=ks.map(k=>[k,aisles[k]]);for(const k of ks){const B=aisleBins(k);aisles[k]={r:[...(aisles[k]?.r||[]),{w:my(),at:now,n:B.filter(g=>!seen(k,g.id)).length,u:B.filter(g=>seen(k,g.id)?.s==='used').map(g=>g.id).slice(0,60)}].slice(-10)};save('aisles/'+k,aisles[k])}redo();$('mineB').querySelector('.ab')?.scrollIntoView({block:'start'});
+  else if(t.id==='aGo2'){const z=$('aZ').value,x=+$('a1').value,y=+$('a2').value,w=$('aW2').value,L=[...new Set(M.G.filter(g=>g.z===z&&g.a>=Math.min(x,y)&&g.a<=Math.max(x,y)).map(g=>z+p2(g.a)))],N=L.filter(k=>!aRecent(k)),go=N.length?N:L;ui.at='';for(const k of go)setAsg('aisle_'+k,w);redo();toast(`已把 ${go.length} 条巷道分给 ${w}。`+(go.length<L.length?`另外 ${L.length-go.length} 条今天看过了，没有再分。`:''))}
+  else if(d.ad){const now=Date.now(),ks=d.ad.split(' '),old=ks.map(k=>[k,aisles[k]]);for(const k of ks){aisles[k]={r:[...(aisles[k]?.r||[]),{w:my(),at:now,n:aisleAll(k).length}].slice(-40)};save('aisles/'+k,aisles[k])}redo();$('mineB').querySelector('.ab')?.scrollIntoView({block:'start'});
     toast(ks.length>1?`${ks.length} 条巷道看完了。`:`${ks[0]} 看完了。`,[],()=>{for(const [k,o] of old){if(o)aisles[k]=o;else delete aisles[k];save('aisles/'+k,o||null)}ui.ma=ks[0];redo()})}
   else if(t.id==='cGo'){const x=+$('c1').value,y=+$('c2').value||x,w=$('aW3').value,L=cntList().filter(c=>cOpen(c)&&ui.cn.get(c.k)>=Math.min(x,y)&&ui.cn.get(c.k)<=Math.max(x,y));if(!x||!L.length){toast('没有这几号，请看上面还没分配的编号。');return}
     const no=L.filter(c=>c.by.has(w)||c.r.some(z=>z.w===w)),yes=L.filter(c=>!no.includes(c));for(const c of yes)setAsg('cnt_'+c.k,w);$('c1').value=$('c2').value='';redo();toast(`已把 ${yes.length} 个盘点分给 ${w}。`+(no.length?`另外 ${no.length} 个是他自己移的或数过的，请分给别人。`:''))}
@@ -410,7 +432,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)r
   else if(t.id==='cCopy'){const x=['目标库位\t货品编码\t货品名称\t原有\t移入\t应有\t系统现在\t第一次实盘\t谁盘的\t第二次实盘\t谁盘的',...cntList().map(c=>['ATC-'+c.to,/^\d+$/.test(c.sku)?'="'+c.sku+'"':c.sku,c.name,c.b??'',c.q,c.b==null?'':c.b+c.q,c.sys,c.r[0]?.n??'',c.r[0]?.w??'',c.r[1]?.n??'',c.r[1]?.w??''].join('\t'))].join('\n');navigator.clipboard.writeText(x).then(()=>toast('已复制，可以直接粘贴到 Excel'),()=>toast('浏览器不允许复制，请换个浏览器再试'))}
   else if(d.unj){for(const j of taskOf(d.unj).jobs)setAsg('job_'+j.sku+'_'+j.to,'');redo()}
   else if(d.una){for(const k of taskOf(d.una).ais.filter(k=>!aDone(k)))setAsg('aisle_'+k,'');redo()}
-  else if(t.id==='aCopy'){const x=['员工\t移库单\t清空库位\t件数\t库存核对过\t看过的空位\t盘点库位',...perf($('aD').value).map(r=>[r.w||'没选名字',r.j,r.n,r.q,r.ok,r.c,r.p].join('\t'))].join('\n');navigator.clipboard.writeText(x).then(()=>toast('已复制，可以直接粘贴到 Excel'),()=>toast('浏览器不允许复制，请换个浏览器再试'))}
+  else if(t.id==='aCopy'){const x=['员工\t移库单\t清空库位\t件数\t库存核对过\t巡查库位\t盘点库位',...perf($('aD').value).map(r=>[r.w||'没选名字',r.j,r.n,r.q,r.ok,r.c,r.p].join('\t'))].join('\n');navigator.clipboard.writeText(x).then(()=>toast('已复制，可以直接粘贴到 Excel'),()=>toast('浏览器不允许复制，请换个浏览器再试'))}
   else if(d.ticks){const j=M.jobs.find(x=>x.sku+'|'+x.to===d.ticks);if(!j)return;fin(j)?undone(j.left.map(tid)):done(j.left.filter(m=>!ticked(m)).map(m=>({j,m})))}
   else if(d.tick){const x=lineOf(d.tick.replace('|','_'));if(!x)return;ticked(x.m)?undone([tid(x.m)]):done([x])}
   else if(d.fix!=null){ui.edit=d.fix;render();$('fixN')?.focus()}
