@@ -48,18 +48,21 @@ function splits(raw){
       Bg.push({b,l:[...m.values()].map(o=>{const d=dims[o.k];o.v=dOK(d)&&o.q*dv(d)<=111?o.q*dv(d):null;return o})})}}
   const small=o=>o.ok&&o.v!=null&&o.v<=SMAX&&dSM(dims[o.k])&&!inS.has(o.k),out=[],tgt={};
   for(const {b,l} of Bg)if(l.length===1&&l[0].v!=null&&!small(l[0]))(tgt[l[0].k]??=[]).push({b,o:l[0]});
-  const add=(o,b,why,kind,bin,keep)=>{const to=(kind==='small'?'SM-':'BG-')+b,j={sku:o.k,name:nm(o.k),to,tq:0,others:0,why:[],lot:'',exp:'',pl:'',nl:1,q:o.q,all:o.q,sp:{why,kind,bin,keep,v:o.v??999}};j.mv=j.left=[{sku:o.k,from:b,to,q:o.q,occ:0,done:false}];out.push(j)};
+  const same=(o,b)=>(tgt[o.k]||[]).filter(z=>z.b!==b&&o.v!=null&&z.o.v+o.v<=BMAX&&[...o.lots].join()===[...z.o.lots].join())[0];
+  const add=(o,b,why,kind,bin,keep,pair)=>{const to=(kind==='small'?'SM-':'BG-')+b,j={sku:o.k,name:nm(o.k),to,tq:0,others:0,why:[],lot:'',exp:'',pl:'',nl:1,q:o.q,all:o.q,sp:{why,kind,bin,keep,pair,bv:pair??o.v??999,v:o.v??999}};j.mv=j.left=[{sku:o.k,from:b,to,q:o.q,occ:0,done:false}];out.push(j)};
   for(const {b,l} of Bg){
     if(l.length===1){if(small(l[0]))add(l[0],b,0,'small');continue}
     if(l.length!==2||l.some(o=>!o.ok))continue;
     const [x,y]=l,dx=dims[x.k],dy=dims[y.k];if(!dx||!dy)continue;
+    // 两种货都只有一点点，都搬走才能空出这个大库位：有同款的并过去，没有的各放一个小库位
+    if(l.every(o=>o.v!=null&&o.v<=SMAX&&!inS.has(o.k)&&(same(o,b)||small(o)))){for(const o of l){const t=same(o,b);add(o,b,0,t?'same':'small',t?.b,null,x.v+y.v)}continue}
     const near=[0,1,2].every(i=>Math.abs(dx[i]-dy[i])<=Math.max(.6,.1*Math.max(dx[i],dy[i]))),nx=nm(x.k),ny=nm(y.k),chem=(o,d)=>d[4]||CHEM.test(nm(o.k)),eat=n=>EAT.test(n)&&!CHEM.test(n),sum=x.v!=null&&y.v!=null?x.v+y.v:0;
     const why=eat(nx)&&chem(y,dy)||eat(ny)&&chem(x,dx)?2:sum>FULL&&sum<=BIN?3:dx[5]===dy[5]&&near||alike(nx,ny)>=.8?1:0;if(!why)continue;
-    const op=[];for(const o of l){const t=(tgt[o.k]||[]).filter(z=>z.b!==b&&o.v!=null&&z.o.v+o.v<=BMAX&&[...o.lots].join()===[...z.o.lots].join())[0];if(t)op.push([0,o,'same',t.b]);if(small(o))op.push([1,o,'small'])}
+    const op=[];for(const o of l){const t=same(o,b);if(t)op.push([0,o,'same',t.b]);if(small(o))op.push([1,o,'small'])}
     op.sort((p,q)=>p[0]-q[0]||p[1].v-q[1].v);const [,o,kind,bin]=op[0]||[2,l.slice().sort((p,q)=>(p.v??999)-(q.v??999))[0],'big'],z=l.find(i=>i!==o);
     add(o,b,why,kind,bin,{k:z.k,q:z.q})}
   const rk=j=>[0,30,10,20][j.sp.why]+(j.sp.kind==='big'?1:0); // 先空出大库位，再食品和化学品，再太满，最后长得像
-  return out.sort((a,b)=>rk(a)-rk(b)||a.sp.v-b.sp.v||(a.left[0].from<b.left[0].from?-1:1))}
+  return out.sort((a,b)=>rk(a)-rk(b)||a.sp.bv-b.sp.bv||(a.left[0].from<b.left[0].from?-1:1))}
 function build(){
   const raw=new Map,sku=new Map;
   for(const r of snap.rows){if(!raw.has(r[0]))raw.set(r[0],[]);raw.get(r[0]).push(r);if(!sku.has(r[1]))sku.set(r[1],[]);sku.get(r[1]).push(r)}
@@ -108,7 +111,7 @@ const SPW=['一个小库位就装得下，搬走能空出这个大库位','两�
 const SPG=[[2,'第二步：食品和化学品分开','怕串味、怕漏，早点做。'],[3,'第三步：太满的分开','两种货加起来超过大库位的 85%。'],[1,'最后：长得像的分开','不急，人手有空再做。没分开之前，拿货时核对编码最后 4 位。']];
 function spHTML(j){
   const s=j.sp,m=j.left[0],on=ticked(m);
-  return `<article class="job sp"><div class="jh"><div><h3>${j.no&&boss()?`<em class="no">${j.no}</em>`:''}${esc(j.name)||'（无名称）'}</h3>${jobOf(j)&&!on?`<p class="asg">${jobOf(j)===my()?'分给我的':`分给 ${esc(jobOf(j))}`}</p>`:''}<p class="why">${SPW[s.why]}</p></div></div>
+  return `<article class="job sp"><div class="jh"><div><h3>${j.no&&boss()?`<em class="no">${j.no}</em>`:''}${esc(j.name)||'（无名称）'}</h3>${jobOf(j)&&!on?`<p class="asg">${jobOf(j)===my()?'分给我的':`分给 ${esc(jobOf(j))}`}</p>`:''}<p class="why">${s.pair!=null?'这个大库位里两种货都很少，两种都搬走，就能空出来':SPW[s.why]}</p></div></div>
   <div class="flow"><div><p class="cap">从这里拿走</p><div class="src${on?' d':''}"><button class="loc" data-see="${esc(m.from)}" title="在货架图上看位置">ATC-${esc(m.from)}</button><span>${on?'✓ ':''}${F(m.q)} 件</span><button data-tick="${esc(m.sku+'|'+m.from)}"${on?'':' class="go"'}>${on?'撤销':'完成'}</button><small>${where(m.from)}</small></div><p class="code">只拿这个编码：<b data-no>${esc(j.sku)}</b></p></div>
   <div class="arr"><i></i><span>共 ${F(m.q)} 件</span></div>
   <div><p class="cap">放到这里</p><div class="dst">${s.kind==='same'?`<b>ATC-${esc(s.bin)}</b><span>${where(s.bin)}</span><span>那里已经有同款</span>`:s.kind==='small'?'<b>一个空的小库位</b><span>WA 或 WB，挑近的。在货架图上找蓝色的“空”。</span>':'<b>一个空的大库位</b><span>S、T、U、Z 里找。没有空的，先做能空出大库位的单。</span>'}</div>${s.keep?`<p class="code">留在原来库位的：<b data-no>${esc(s.keep.k)}</b><br><span data-no>${esc(snap.names[s.keep.k]?.[0]||'')}</span></p>`:''}</div></div></article>`}
@@ -216,7 +219,7 @@ function list(){
   const dn=Object.values(moves);for(const [k,t] of [['ready',`要移的 ${F(M.ready.length)}`],['check',`先核对 ${F(M.check.length)}`],['split',`要分开 ${F(M.split.length)}`],['diff',`数量不对 ${F(Object.keys(diffs).length)}`],['done',`已完成 ${F(total(dn).g+M.wait.length)}`]]){const b=$('b-'+k);b.textContent=t;b.setAttribute('aria-pressed',k===f)}
   $('ts').hidden=$('zl').hidden=f==='done'||f==='diff';
   if(f==='split'){$('ts').hidden=$('zl').hidden=$('more').hidden=true;const l=M.split.filter(j=>!q||(j.sku+j.name+j.left[0].from+(j.sp.keep?.k||'')).toLowerCase().includes(q)),a=l.filter(j=>!j.sp.why),b=l.filter(j=>j.sp.why);
-    $('jobs').innerHTML=!Object.keys(dims).length?'<p>还没有商品尺寸。请在 WMS 的“货品管理”里导出，用“更新库存”上传。</p>':(a.length?`<div class="first"><h3>先做这 ${a.length} 单，能空出 ${a.length} 个大库位</h3><p>整个大库位只放了一点点货，搬到小库位就行。</p></div>`+a.map(jobHTML).join(''):'')+SPG.map(([w,t,n])=>{const g=b.filter(j=>j.sp.why===w);return g.length?`<h3 class="rest">${t}，${g.length} 单</h3><p class="mute">${n}</p>`+g.map(jobHTML).join(''):''}).join('')||'<p>没有要分开的。</p>';return}
+    $('jobs').innerHTML=!Object.keys(dims).length?'<p>还没有商品尺寸。请在 WMS 的“货品管理”里导出，用“更新库存”上传。</p>':(a.length?`<div class="first"><h3>先做这 ${a.length} 单，能空出 ${new Set(a.map(j=>j.left[0].from)).size} 个大库位</h3><p>整个大库位只放了一点点货，搬到小库位就行。</p></div>`+a.map(jobHTML).join(''):'')+SPG.map(([w,t,n])=>{const g=b.filter(j=>j.sp.why===w);return g.length?`<h3 class="rest">${t}，${g.length} 单</h3><p class="mute">${n}</p>`+g.map(jobHTML).join(''):''}).join('')||'<p>没有要分开的。</p>';return}
   if(f==='diff'){$('more').hidden=true;$('jobs').innerHTML=diffHTML(q);return}
   if(f==='done'){$('more').hidden=true;
     const W=M.wait.filter(j=>!q||(j.sku+j.name+j.to+j.mv.map(m=>m.from).join()).toLowerCase().includes(q)).sort((a,b)=>Math.max(...b.left.map(m=>ticks[tid(m)].at))-Math.max(...a.left.map(m=>ticks[tid(m)].at)));
