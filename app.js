@@ -142,10 +142,9 @@ function pick(){
   const go=M.go.get(g.id);
   if(go)t+=`${M.first.has(g.id)?'先移走':'可以移'}：${esc((snap.names[go.sku]?.[0]||go.sku).slice(0,34))}，${F(go.q)} 件，放到 <b>ATC-${esc(go.to)}</b>`;
   else if(inb)t+=inb.slice(0,3).map(r=>`${esc((snap.names[r[1]]?.[0]||r[1]).slice(0,34))}，${F(r[2])} 件`).join('；')+(inb.length>3?`；还有 ${inb.length-3} 条`:'');
-  else if(g.s==='used'){t+='刚被占用，别人不要再放。下次更新库存后以库存为准';B=[['','撤销']]}
   else if(g.s==='bad'){t+='已标记为不能用';B=[['','恢复']]}
   else if(g.s==='check'){t+='没有库存记录，请到现场确认';B=[['ok','能放货'],['bad','不能用']]}
-  else{t+='空位';B=[['used','已占用'],['bad','不能用']]}
+  else t+=g.s==='used'?'占用':'空位，放完货点一下这个格子';
   $('pickT').innerHTML=t;$('pickB').innerHTML=B.map((b,i)=>`<button data-mark="${b[0]}"${i||b[0]==='bad'?'':' class="go"'}>${b[1]}</button>`).join('')+'<button data-mark="x">关闭</button>';
 }
 function find(){
@@ -422,6 +421,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)r
   else if(d.tf){$('tf').value=d.tf;ui.limit=20;if(/^#transfer(&|$)/.test(location.hash))transfer();else location.hash='transfer'}
   else if(d.copy){const l=Object.values(moves).filter(m=>dayOf(m.at)===d.copy).sort((a,b)=>a.at-b.at),x=['日期\t货品编码\t货品名称\t从库位\t到库位\t件数\t目标库位原有\t目标库位移完总数',...l.map(m=>[d.copy,/^\d+$/.test(m.sku)?'="'+m.sku+'"':m.sku,m.name,'ATC-'+m.from,'ATC-'+m.to,m.q,m.b??'',m.a??''].join('\t'))].join('\n');navigator.clipboard.writeText(x).then(()=>say(`已复制 ${l.length} 条，可以直接粘贴到 Excel`),()=>say('浏览器不允许复制，请换个浏览器再试'))}
   else if(d.a){const [z,a]=d.a.split('|');ui.zone=z;ui.aisle=+a;ui.pick='';racks();$('rackSec').scrollIntoView({block:'start'})}
+  else if(d.bin&&['empty','used'].includes(M.G.find(x=>x.id===d.bin)?.s)){ui.pick='';const m=marks[d.bin];if(m?.s==='used')mark(d.bin,m.p||'');else{mark(d.bin,'used');if(m?.s==='ok'){marks[d.bin].p='ok';save('marks/'+d.bin,marks[d.bin])}}}
   else if(d.bin){ui.pick=d.bin;for(const x of document.querySelectorAll('.cell.on'))x.classList.remove('on');t.classList.add('on');pick()}
   else if(d.goto)show(d.goto)
   else if(d.see)show(d.see,1);
