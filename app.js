@@ -244,7 +244,7 @@ function cntList(){
     .filter(c=>(c.sys||c.r.length)&&(c.r.length||c.last>Date.now()-6048e5)).sort((x,y)=>(y.st==='again')-(x.st==='again')||Math.abs(y.off)-Math.abs(x.off)||(x.to<y.to?-1:1))}
 const cOpen=c=>c.st==='new'||c.st==='again', cWho=c=>assign['cnt_'+c.k]?.w||'';
 // 每个任务：几步短句，货架图一条巷道接一条巷道往下排，往下滑就行，最后只按一次
-const steps=l=>`<ol class="how">${l.map(x=>`<li>${x}</li>`).join('')}</ol>`, NOLOC='有问题的货：显示 VL MISS、VL CANC、库存是 0，或 PDA 查不到，都拿到前台交给 Sabrina。';
+const steps=l=>`<ol class="how">${l.map(x=>`<li>${x}</li>`).join('')}</ol>`, NOLOC='有问题的货：显示 VLMISS、VLCANC、库存是 0，或 PDA 查不到，都拿到前台交给 Sabrina。';
 function lanesHTML(L,E){
   if(!L.length)return'';const nm=E?'空位核对':'巡查',op=L.filter(k=>!aDone(k)),dk=L.filter(aDone),pt=E?'e':'a';if(!op.length)return`<h2>${nm}：都看完了 ✓</h2><p class="mute">今天看完的：<b data-no>${aSpan(dk)}</b></p>`;
   return `<h2>${nm}：<span data-no>${aSpan(op)}</span></h2>${steps(E?['只看蓝色的空位。是空的，直接走。','里面有货：PDA 打开 Inventory Query Goods，查它的库位，放回原处。',NOLOC]:['空的和有货的都看。没问题，直接走。','有放错的货：PDA 打开 Inventory Query Goods，查它的库位，放回原处。',NOLOC])}<p class="mute">蓝色是空的，棕色有货。往右滑，看到巷道尽头。</p>${(()=>{if(!op.includes(ui['l'+pt]))ui['l'+pt]=op[0];const k=ui['l'+pt],B=aisleAll(k),n=bare(k);
