@@ -38,15 +38,19 @@ function grid(){ // 库位骨架：初始导出和当前导出里出现过的库
 const openKey=g=>g.nu||!['S','T','U','Z'].includes(g.z)?g.z+p2(g.a):g.z, cap=z=>bins?.mx?.[z]??(['S','T','U','Z','P'].includes(z)?2:1);
 // 要分开：商品资料 dims[编码]=[长,宽,高,重量,是不是香水类,货主]，尺寸从大到小。体积是立方英尺
 const EAT=/\bgumm(y|ies)|capsule|softgel|probiotic|supplement|electrolyte|energy drink|loaded protein|protein powder|whey|creatine|milk powder|powdered milk|matcha|cat treats|\bsnacks?\b|cookies|\bcoffee beans?\b|食品/i, CHEM=/perfume|parfum|cologne|paint|marker|body glaze|glaze oil|body drops|body wash|shampoo|soap|remover|deterg|bleach|insect|pesticid/i;
-const SMAX=3, BMAX=50, FULL=94, BIN=111; // 小库位按 3 立方英尺算；同款合并不超过 50；大库位规格 111 立方英尺，两种加起来超过 85%（94）算太满，超过 111 多半是尺寸录错
-const dv=d=>d[0]*d[1]*d[2]/1728, dOK=d=>{const v=d&&dv(d),r=v?d[3]/v:0;return!!v&&r<150&&(r>=1||v<=.02)&&d[3]>0}, dSM=d=>d[0]<=18&&d[1]<=12&&d[2]<=10;
+const SBIN=[18,12,10], BMAX=50, FULL=94, BIN=111; // 小库位按 WMS 规格 18×12×10 英寸（1.25 立方英尺）算；同款合并不超过 50；大库位规格 111 立方英尺，两种加起来超过 85%（94）算太满，超过 111 多半是尺寸录错
+const dv=d=>d[0]*d[1]*d[2]/1728, dOK=d=>{const v=d&&dv(d),r=v?d[3]/v:0;return!!v&&r<150&&(r>=1||v<=.02)&&d[3]>0},
+  // 大件：最长边超过 14 英寸，或一件超过 0.25 立方英尺（小库位的五分之一）。大件只有几件也留在大库位
+  dBig=d=>d[0]>14||dv(d)>.25,
+  // 一个小库位能整齐摆下几件：六个方向里最多的
+  fitN=d=>Math.max(...[[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]].map(p=>p.reduce((n,i,x)=>n*Math.floor(SBIN[x]/d[i]+1e-9),1)));
 const gram=s=>{s=s.toLowerCase().replace(/\s+/g,' ');const m=new Map;for(let i=0;i<s.length-1;i++){const g=s.slice(i,i+2);m.set(g,(m.get(g)||0)+1)}return m}, alike=(a,b)=>{const x=gram(a),y=gram(b);let n=0,t=0;for(const v of x.values())t+=v;for(const [k,v] of y){t+=v;n+=Math.min(v,x.get(k)||0)}return t?2*n/t:0};
 function splits(raw){
   const Bg=[],inS=new Set,nm=k=>snap.names[k]?.[0]||'';
   for(const [b,rs] of raw){const p=parse(b);if(!p)continue;if(SMALL.includes(p.z))for(const r of rs)inS.add(r[1]);
     else if(['S','T','U','Z'].includes(p.z)){const m=new Map;for(const r of rs){const o=m.get(r[1])||m.set(r[1],{k:r[1],q:0,ok:true,lots:new Set}).get(r[1]);o.q+=r[2];o.lots.add(r[4]+'|'+r[5]);if(r[3]||!r[6])o.ok=false}
       Bg.push({b,l:[...m.values()].map(o=>{const d=dims[o.k];o.v=dOK(d)&&o.q*dv(d)<=111?o.q*dv(d):null;return o})})}}
-  const small=o=>o.ok&&o.v!=null&&o.v<=SMAX&&dSM(dims[o.k])&&!inS.has(o.k),out=[],tgt={};
+  const small=o=>o.ok&&o.v!=null&&!dBig(dims[o.k])&&o.q<=fitN(dims[o.k])&&!inS.has(o.k),out=[],tgt={};
   for(const {b,l} of Bg)if(l.length===1&&l[0].v!=null&&!small(l[0]))(tgt[l[0].k]??=[]).push({b,o:l[0]});
   const same=(o,b)=>(tgt[o.k]||[]).filter(z=>z.b!==b&&o.v!=null&&z.o.v+o.v<=BMAX&&[...o.lots].join()===[...z.o.lots].join())[0];
   const add=(o,b,why,kind,bin,keep,pair)=>{const to=(kind==='small'?'SM-':'BG-')+b,j={sku:o.k,name:nm(o.k),to,tq:0,others:0,why:[],lot:'',exp:'',pl:'',nl:1,q:o.q,all:o.q,sp:{why,kind,bin,keep,pair,bv:pair??o.v??999,v:o.v??999}};j.mv=j.left=[{sku:o.k,from:b,to,q:o.q,occ:0,done:false}];out.push(j)};
@@ -55,10 +59,11 @@ function splits(raw){
     if(l.length!==2||l.some(o=>!o.ok))continue;
     const [x,y]=l,dx=dims[x.k],dy=dims[y.k];if(!dx||!dy)continue;
     // 两种货都只有一点点，都搬走才能空出这个大库位：有同款的并过去，没有的各放一个小库位
-    if(l.every(o=>o.v!=null&&o.v<=SMAX&&!inS.has(o.k)&&(same(o,b)||small(o)))){for(const o of l){const t=same(o,b);add(o,b,0,t?'same':'small',t?.b,null,x.v+y.v)}continue}
+    if(l.every(o=>o.v!=null&&!dBig(dims[o.k])&&!inS.has(o.k)&&(same(o,b)&&o.v<=3||small(o)))){for(const o of l){const t=same(o,b);add(o,b,0,t?'same':'small',t?.b,null,x.v+y.v)}continue}
     const near=[0,1,2].every(i=>Math.abs(dx[i]-dy[i])<=Math.max(.6,.1*Math.max(dx[i],dy[i]))),nx=nm(x.k),ny=nm(y.k),chem=(o,d)=>d[4]||CHEM.test(nm(o.k)),eat=n=>EAT.test(n)&&!CHEM.test(n),sum=x.v!=null&&y.v!=null?x.v+y.v:0;
     const why=eat(nx)&&chem(y,dy)||eat(ny)&&chem(x,dx)?2:sum>FULL&&sum<=BIN?3:dx[5]===dy[5]&&near||alike(nx,ny)>=.8?1:0;if(!why)continue;
     const op=[];for(const o of l){const t=same(o,b);if(t)op.push([0,o,'same',t.b]);if(small(o))op.push([1,o,'small'])}
+    if(why===1&&!op.some(z=>!dBig(dims[z[1].k])))continue; // 长得像、但是大件的，不拆
     op.sort((p,q)=>p[0]-q[0]||p[1].v-q[1].v);const [,o,kind,bin]=op[0]||[2,l.slice().sort((p,q)=>(p.v??999)-(q.v??999))[0],'big'],z=l.find(i=>i!==o);
     add(o,b,why,kind,bin,{k:z.k,q:z.q})}
   const rk=j=>[0,30,10,20][j.sp.why]+(j.sp.kind==='big'?1:0); // 先空出大库位，再食品和化学品，再太满，最后长得像
