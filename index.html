@@ -100,7 +100,7 @@ body:not(.x).staff :is(#upBtn,#zl,[data-solved],[data-copydiff]){display:none}
 @media(max-width:520px){.mv{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) 40px 76px;gap:6px;font-size:14px}}.why{color:var(--red);font-size:14px}
 ol.how{margin:10px 0 14px;padding-left:1.5em;font-size:18px;line-height:1.45}.how li{margin:6px 0}.how li::marker{font-weight:700;color:var(--blue)}
 .tk+.tk{border-top:6px solid var(--line);margin-top:28px;padding-top:24px}.lnk{background:none;border:0;color:var(--blue);text-decoration:underline;margin-top:6px}.names{display:grid;gap:10px;max-width:420px;margin-top:12px}
-#mineB .nums,#mineB .asg,#mineB .job:not(.sp) .src button.go{display:none}.wk nav a:is([href="#overview"],[href="#outbound"],[href="#notes"]),.wk footer{display:none!important}.wk #n-mine{order:-1}
+#mineB .job:not(.sp) .src button.go{display:none}#mineB>.row{margin-bottom:20px}.tk{scroll-margin-top:12px}
 </style>
 <div id="v-transfer" hidden><section><div class="in"><h2 id="tH">　</h2><p>照单把货移过去，在 WMS 里移库，然后点“完成”，别人就不会重复做。找不到货或件数对不上，点“数量不对”。</p>
 <div class="row" style="margin-top:14px"><div class="seg" role="group" aria-label="移库状态"><button id="b-ready" data-tf="ready"></button><button id="b-check" data-tf="check"></button><button id="b-split" data-tf="split"></button><button id="b-diff" data-tf="diff"></button><button id="b-done" data-tf="done"></button></div><select id="tf" aria-label="筛选" hidden><option value="ready">可以直接做</option><option value="check">先核对</option><option value="split">要分开</option><option value="diff">数量不对</option><option value="done">已完成</option></select><select id="ts" aria-label="排序"><option value="few">件数少的先做</option><option value="walk">按巷道顺序走</option><option value="most">清空库位多的先做</option></select><input id="tq" type="search" placeholder="搜索编码、名称或库位" aria-label="搜索移库单" style="flex:1 1 220px"><label class="row" id="zl" style="min-height:44px"><input id="useZ" type="checkbox" style="min-height:22px;width:22px;height:22px">Z 区也算大库位</label></div>
@@ -136,4 +136,4 @@ ol.how{margin:10px 0 14px;padding-left:1.5em;font-size:18px;line-height:1.45}.ho
 </main>
 <footer class="in mute" style="padding-block:24px">空位：WMS 里有这个库位，但是没有库存记录。放货前看一眼现场，放完在货架图上点一下“空”，变成“占用”，别人就不会再放。点错了，再点一下就恢复。</footer>
 <div id="toast" role="status" hidden><span id="toastT"></span><button id="toastU">撤销</button></div>
-<script src="config.js?v=25"></script><script src="cloud.js?v=25"></script><script src="i18n.js?v=25"></script><script src="app.js?v=25"></script></body></html>
+<script src="config.js?v=26"></script><script src="cloud.js?v=26"></script><script src="i18n.js?v=26"></script><script src="app.js?v=26"></script></body></html>
