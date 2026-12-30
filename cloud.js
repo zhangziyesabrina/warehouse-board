@@ -14,7 +14,7 @@ async function rpc(fn,body,ms=60000){
 const big=p=>/^(snaps|base)\//.test(p), D=new Map, L=[];let v=0,ready=false,bad=0,timer,going=false;
 const snap=p=>({id:p.split('/').pop(),exists:D.has(p),data:()=>D.get(p),metadata:{}});
 const apply=(p,d)=>{d==null?D.delete(p):D.set(p,d)};
-const fire=ps=>{if(C.frozen)return;for(const l of L)if(!ps||ps.some(l.hit))l.send()};
+const fire=ps=>{for(const l of L)if(!ps||ps.some(l.hit))l.send()};
 async function poll(){
   clearTimeout(timer);if(going)return;going=true;
   try{const r=await rpc('wh_poll',{since:v},15000);document.body.classList.toggle('staff',r.role!=='admin');C.role=r.role;v=Math.max(v,r.v);for(const x of r.docs)if(!(x.p in Q))apply(x.p,x.d);if(!ready)for(const p in Q)apply(p,Q[p].d);
