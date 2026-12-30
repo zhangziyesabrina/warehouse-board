@@ -293,7 +293,7 @@ function lanePick(p,Z,x1,x2,no,yes){
   if(ui['z'+Z]!==sg){const kp=ui['t'+Z]===z?[$(x1).value,$(x2).value]:null;ui['z'+Z]=sg;$(x1).innerHTML=$(x2).innerHTML=as.map(a=>`<option value="${a}">${z}${p2(a)}${dn.includes(a)?' ✓':aLast(K(a))?' · '+dayOf(aLast(K(a)).at).slice(5):''}</option>`).join('');
     const la=a=>aLast(K(a))?.at||0;let e=free.length?free.reduce((x,a)=>la(a)<la(x)-36e5?a:x):as[0];const f=e;while(e<f+4&&free.includes(e+1))e++;[$(x1).value,$(x2).value]=kp||[f,e]}
   const sp=l=>l.length?aSpan(l.map(K)):'没有';$(no).textContent=sp(free);$(yes).textContent=sp(dn)}
-function laneGo(p,Z,x1,x2,W){const z=$(Z).value,x=+$(x1).value,y=+$(x2).value,w=$(W).value,L=[...new Set(M.G.filter(g=>g.z===z&&g.a>=Math.min(x,y)&&g.a<=Math.max(x,y)).map(g=>p+z+p2(g.a)))],N=L.filter(k=>!aRecent(k)),go=N.length?N:L;ui['t'+Z]='';for(const k of go)setAsg('aisle_'+k,w);redo();toast(`已把 ${go.length} 条巷道的${p?'空位核对':'巡查'}分给 ${w}。`+(go.length<L.length?`另外 ${L.length-go.length} 条今天看过了，没有再分。`:''))}
+function laneGo(p,Z,x1,x2,W){const z=$(Z).value,x=+$(x1).value,y=+$(x2).value,w=$(W).value,L=[...new Set(M.G.filter(g=>g.z===z&&g.a>=Math.min(x,y)&&g.a<=Math.max(x,y)).map(g=>p+z+p2(g.a)))],n=L.filter(aRecent).length;ui['t'+Z]='';for(const k of L)setAsg('aisle_'+k,w);redo();toast(`已把 ${L.length} 条巷道的${p?'空位核对':'巡查'}分给 ${w}。`+(n?`其中 ${n} 条今天看过，会再看一遍。`:''))}
 function assignV(){
   if(!boss()){$('asgB').innerHTML='';return}
   const nos=l=>l.filter(j=>!jobOf(j)).map(j=>j.no),f1=nos(M.ready),f2=nos(M.check.filter(j=>j.to)),f3=nos(M.split);$('aFree').textContent=`还没分配：要移的 ${f1.length?spans(f1):'没有'}；先核对的 ${f2.length?spans(f2):'没有'}；要分开的 ${f3.length?spans(f3):'没有'}`;
