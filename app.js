@@ -38,7 +38,7 @@ function grid(){ // 库位骨架：初始导出和当前导出里出现过的库
 const openKey=g=>g.nu||!['S','T','U','Z'].includes(g.z)?g.z+p2(g.a):g.z, cap=z=>bins?.mx?.[z]??(['S','T','U','Z','P'].includes(z)?2:1);
 // 要分开：商品资料 dims[编码]=[长,宽,高,重量,是不是香水类,货主]，尺寸从大到小。体积是立方英尺
 const EAT=/\bgumm(y|ies)|capsule|softgel|probiotic|supplement|electrolyte|energy drink|loaded protein|protein powder|whey|creatine|milk powder|powdered milk|matcha|cat treats|\bsnacks?\b|cookies|\bcoffee beans?\b|食品/i, CHEM=/perfume|parfum|cologne|paint|marker|body glaze|glaze oil|body drops|body wash|shampoo|soap|remover|deterg|bleach|insect|pesticid/i;
-const SMAX=3, BMAX=50, FULL=60; // 小库位按 3 立方英尺算；同款合并不超过 50；两种加起来超过 60 算太满，超过 100 多半是尺寸录错
+const SMAX=3, BMAX=50, FULL=94, BIN=111; // 小库位按 3 立方英尺算；同款合并不超过 50；大库位规格 111 立方英尺，两种加起来超过 85%（94）算太满，超过 111 多半是尺寸录错
 const dv=d=>d[0]*d[1]*d[2]/1728, dOK=d=>{const v=d&&dv(d),r=v?d[3]/v:0;return!!v&&r<150&&(r>=1||v<=.02)&&d[3]>0}, dSM=d=>d[0]<=18&&d[1]<=12&&d[2]<=10;
 const gram=s=>{s=s.toLowerCase().replace(/\s+/g,' ');const m=new Map;for(let i=0;i<s.length-1;i++){const g=s.slice(i,i+2);m.set(g,(m.get(g)||0)+1)}return m}, alike=(a,b)=>{const x=gram(a),y=gram(b);let n=0,t=0;for(const v of x.values())t+=v;for(const [k,v] of y){t+=v;n+=Math.min(v,x.get(k)||0)}return t?2*n/t:0};
 function splits(raw){
@@ -54,11 +54,11 @@ function splits(raw){
     if(l.length!==2||l.some(o=>!o.ok))continue;
     const [x,y]=l,dx=dims[x.k],dy=dims[y.k];if(!dx||!dy)continue;
     const near=[0,1,2].every(i=>Math.abs(dx[i]-dy[i])<=Math.max(.6,.1*Math.max(dx[i],dy[i]))),nx=nm(x.k),ny=nm(y.k),chem=(o,d)=>d[4]||CHEM.test(nm(o.k)),eat=n=>EAT.test(n)&&!CHEM.test(n),sum=x.v!=null&&y.v!=null?x.v+y.v:0;
-    const why=dx[5]===dy[5]&&near||alike(nx,ny)>=.8?1:eat(nx)&&chem(y,dy)||eat(ny)&&chem(x,dx)?2:sum>FULL&&sum<=100?3:0;if(!why)continue;
+    const why=eat(nx)&&chem(y,dy)||eat(ny)&&chem(x,dx)?2:sum>FULL&&sum<=BIN?3:dx[5]===dy[5]&&near||alike(nx,ny)>=.8?1:0;if(!why)continue;
     const op=[];for(const o of l){const t=(tgt[o.k]||[]).filter(z=>z.b!==b&&o.v!=null&&z.o.v+o.v<=BMAX&&[...o.lots].join()===[...z.o.lots].join())[0];if(t)op.push([0,o,'same',t.b]);if(small(o))op.push([1,o,'small'])}
     op.sort((p,q)=>p[0]-q[0]||p[1].v-q[1].v);const [,o,kind,bin]=op[0]||[2,l.slice().sort((p,q)=>(p.v??999)-(q.v??999))[0],'big'],z=l.find(i=>i!==o);
     add(o,b,why,kind,bin,{k:z.k,q:z.q})}
-  const rk=j=>!j.sp.why?0:j.sp.kind==='big'?2:1;
+  const rk=j=>[0,30,10,20][j.sp.why]+(j.sp.kind==='big'?1:0); // 先空出大库位，再食品和化学品，再太满，最后长得像
   return out.sort((a,b)=>rk(a)-rk(b)||a.sp.v-b.sp.v||(a.left[0].from<b.left[0].from?-1:1))}
 function build(){
   const raw=new Map,sku=new Map;
@@ -104,7 +104,8 @@ const sum=(zs,k)=>zs.reduce((s,z)=>s+(M.stat[z]?.[k]||0),0);
 
 /* ---------- 画面 ---------- */
 const mover=j=>{const m=j.left.find(m=>ticked(m)&&!isMine(m));return m&&ticks[tid(m)].w||''};
-const SPW=['一个小库位就装得下，搬走能空出这个大库位','两种货很像，容易拿错，要分开','吃的和化学品、香水、护肤品放在一起，要分开','两种货加起来太满，要分开'];
+const SPW=['一个小库位就装得下，搬走能空出这个大库位','两种货很像，找货慢，有空再分开','吃的和化学品、香水、护肤品放在一起，要分开','两种货加起来太满，要分开'];
+const SPG=[[2,'第二步：食品和化学品分开','怕串味、怕漏，早点做。'],[3,'第三步：太满的分开','两种货加起来超过大库位的 85%。'],[1,'最后：长得像的分开','不急，人手有空再做。没分开之前，拿货时核对编码最后 4 位。']];
 function spHTML(j){
   const s=j.sp,m=j.left[0],on=ticked(m);
   return `<article class="job"><div class="jh"><div><h3>${j.no&&boss()?`<em class="no">${j.no}</em>`:''}${esc(j.name)||'（无名称）'}</h3>${jobOf(j)&&!on?`<p class="asg">${jobOf(j)===my()?'分给我的':`分给 ${esc(jobOf(j))}`}</p>`:''}<p class="why">${SPW[s.why]}</p></div></div>
@@ -215,7 +216,7 @@ function list(){
   const dn=Object.values(moves);for(const [k,t] of [['ready',`要移的 ${F(M.ready.length)}`],['check',`先核对 ${F(M.check.length)}`],['split',`要分开 ${F(M.split.length)}`],['diff',`数量不对 ${F(Object.keys(diffs).length)}`],['done',`已完成 ${F(total(dn).g+M.wait.length)}`]]){const b=$('b-'+k);b.textContent=t;b.setAttribute('aria-pressed',k===f)}
   $('ts').hidden=$('zl').hidden=f==='done'||f==='diff';
   if(f==='split'){$('ts').hidden=$('zl').hidden=$('more').hidden=true;const l=M.split.filter(j=>!q||(j.sku+j.name+j.left[0].from+(j.sp.keep?.k||'')).toLowerCase().includes(q)),a=l.filter(j=>!j.sp.why),b=l.filter(j=>j.sp.why);
-    $('jobs').innerHTML=!Object.keys(dims).length?'<p>还没有商品尺寸。请在 WMS 的“货品管理”里导出，用“更新库存”上传。</p>':(a.length?`<div class="first"><h3>先做这 ${a.length} 单，能空出 ${a.length} 个大库位</h3><p>整个大库位只放了一点点货，搬到小库位就行。</p></div>`+a.map(jobHTML).join(''):'')+(b.length?`<h3 class="rest">这 ${b.length} 个大库位里，两种货要分开</h3>`+b.map(jobHTML).join(''):'')||'<p>没有要分开的。</p>';return}
+    $('jobs').innerHTML=!Object.keys(dims).length?'<p>还没有商品尺寸。请在 WMS 的“货品管理”里导出，用“更新库存”上传。</p>':(a.length?`<div class="first"><h3>先做这 ${a.length} 单，能空出 ${a.length} 个大库位</h3><p>整个大库位只放了一点点货，搬到小库位就行。</p></div>`+a.map(jobHTML).join(''):'')+SPG.map(([w,t,n])=>{const g=b.filter(j=>j.sp.why===w);return g.length?`<h3 class="rest">${t}，${g.length} 单</h3><p class="mute">${n}</p>`+g.map(jobHTML).join(''):''}).join('')||'<p>没有要分开的。</p>';return}
   if(f==='diff'){$('more').hidden=true;$('jobs').innerHTML=diffHTML(q);return}
   if(f==='done'){$('more').hidden=true;
     const W=M.wait.filter(j=>!q||(j.sku+j.name+j.to+j.mv.map(m=>m.from).join()).toLowerCase().includes(q)).sort((a,b)=>Math.max(...b.left.map(m=>ticks[tid(m)].at))-Math.max(...a.left.map(m=>ticks[tid(m)].at)));
