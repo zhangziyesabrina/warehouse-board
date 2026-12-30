@@ -1,6 +1,7 @@
 { // 西班牙语。页面照常用中文生成，这里把显示出来的文字换掉；商品名称不翻译。
   // 左边是把数字换成 #、库位编号换成 @ 之后的中文；右边 $1 $2 依次是原来的数字或编号。没有翻到的会保留中文。
 const D={
+'日期':'Fecha','回到今天':'Volver a hoy','正在看 #-#-#，只是测试。点什么都不会保存，别人也看不到。':'Viendo $1-$2-$3, solo prueba. Nada se guarda y nadie más lo ve.',
 '今天看完的，点一下可以再看图：':'Terminados hoy; toque uno para ver el mapa otra vez:',
 '把大库位里的小件货，搬到小库位。':'Pasar productos pequeños de una ubicación grande a una pequeña.','到“从这里拿走”写的大库位，只拿单子上的编码。别的货不要动。':'Vaya a la ubicación grande indicada en “Tomar de aquí” y tome solo el código de la lista. No mueva lo demás.','到 WA 或 WB 找一个空的小库位放进去。一个小库位只放一种货。':'Póngalo en una ubicación pequeña vacía de WA o WB. Un solo producto por ubicación pequeña.',
 '用 PDA 移库：扫原来的库位，核对编码，输入件数，再扫新库位。':'Haga el traslado en el PDA: escanee la ubicación de origen, verifique el código, escriba la cantidad y escanee la nueva ubicación.','放好了，PDA 也移完了，点这一单的“完成”。':'Cuando ya esté en su lugar y registrado en el PDA, toque “Listo” en ese traslado.','放不下，或者件数不对：先不要点“完成”，找 Sabrina。':'Si no cabe o la cantidad es otra: no toque “Listo”; avise a Sabrina.',
