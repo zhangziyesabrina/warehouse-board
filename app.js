@@ -254,11 +254,13 @@ const taskOf=w=>{const V=VD(),jobs=M.jobs.filter(j=>j.to&&j.left.length&&jobOf(j
   return{jobs,ais:K.filter(k=>!isE(k)&&ow(k)===w),es:K.filter(k=>isE(k)&&assign['aisle_'+k].w===w&&(aDone(k)?dayOf(aLast(k).at):eff('aisle_'+k))===V)}};
 const cntOf=w=>cntList().filter(c=>cWho(c)===w&&cOpen(c)&&eff('cnt_'+c.k)===VD());
 const todoN=w=>{const t=taskOf(w);return t.jobs.filter(j=>!fin(j)).length+[t.ais,t.es].filter(l=>l.some(k=>!aDone(k))).length+cntOf(w).length};
-// 一排日期。员工：今天、明天，后面有单独任务的日子也列出来；主管：七天，再加日历
+// 日期。员工：日历，自己选哪一天；主管：七天，再加日历。没变就不重画，免得日历打开时被关掉
+const setH=(e,H)=>{if(e.dataset.h!==H||!e.firstChild){e.dataset.h=H;e.innerHTML=H}};
 function dayBar(id,w){
-  const V=VD(),t=TD(),L=[0,1,2,3,4,5,6].map(i=>addD(t,i)),X=new Set(Object.keys(assign).filter(k=>!/^aisle_[^E]/.test(k)&&(!w||assign[k].w===w)).map(eff));for(const [k,x] of Object.entries(assign))for(const d in x.x||{})if(d>t&&(!w||x.x[d]===w))X.add(d);
-  const D=[...new Set([...(w?L.slice(0,2):L),...[...X].filter(d=>d>t),V])].sort();
-  $(id).innerHTML=D.map(d=>{const c=w?onDay(d,()=>todoN(w)):0;return`<button data-day="${d}" aria-pressed="${d===V}"><b>${dName(d)}</b><small data-no>${md(d)}</small>${w?`<small>${c?`${c} 个任务`:'没有任务'}</small>`:''}</button>`}).join('')+(w?'':`<label>别的日期 <input type="date" data-dayin min="${t}" value="${V}"></label>`)}
+  if(w){const V=VD(),t=TD(),c=todoN(w);setH($(id),`<button data-day="${V===t?t:addD(V,-1)}" aria-label="前一天"${V===t?' disabled':''}>‹</button><input type="date" data-dayin min="${t}" value="${V}" aria-label="选日期"><button data-day="${addD(V,1)}" aria-label="后一天">›</button><b class="dn1"><span>${dName(V)}</span> <span>${c?`${c} 个任务`:'没有任务'}</span></b>${V===t?'':`<button data-day="${t}">回到今天</button>`}`);return}
+  const V=VD(),t=TD(),L=[0,1,2,3,4,5,6].map(i=>addD(t,i)),X=new Set(Object.keys(assign).filter(k=>!/^aisle_[^E]/.test(k)).map(eff));
+  const D=[...new Set([...L,...[...X].filter(d=>d>t),V])].sort();
+  setH($(id),D.map(d=>`<button data-day="${d}" aria-pressed="${d===V}"><b>${dName(d)}</b><small data-no>${md(d)}</small></button>`).join('')+`<label>别的日期 <input type="date" data-dayin min="${t}" value="${V}"></label>`)}
 const desk=w=>Object.values(marks).filter(m=>m.s==='desk'&&(m.w||'')===w&&dayOf(m.at)===dayOf(Date.now())).map(m=>m.bin).sort();
 // 盘点：移库确认后的目标库位，各数一遍。员工看不到系统数量；对不上就换一个人再数，两次都不对进“数量不对”
 function cntList(){
@@ -516,7 +518,7 @@ $('msgX').onclick=()=>{$('msg').hidden=true;pending=null};$('msgGo').onclick=com
 addEventListener('hashchange',()=>{render();scrollTo(0,0)});
 $('zone').onchange=e=>{ui.zone=e.target.value;ui.aisle=0;ui.pick='';racks()};$('aisle').onchange=e=>{ui.aisle=+e.target.value;ui.pick='';racks()};
 $('who').onchange=e=>{who=e.target.value;try{localStorage.setItem('who',who)}catch(e){}redo();if(who&&!boss())toast('选好了。看板会记下你做完的任务，主管可以看到。')};$('aD').onchange=()=>{$('aDay').value='';assignV()};$('aDay').onchange=()=>assignV();
-document.addEventListener('change',e=>{if(e.target.dataset.dayin==null)return;const v=e.target.value;if(/^20\d\d-\d\d-\d\d$/.test(v)){ui.day=v>TD()?v:'';ui.ck='';redo()}});$('nextA').onclick=()=>{const o=[...new Set(M.G.filter(g=>g.z===ui.zone&&g.s==='empty').map(g=>g.a))].sort((a,b)=>a-b);if(!o.length)return;ui.aisle=o.find(a=>a>ui.aisle)??o[0];ui.pick='';racks()};
+document.addEventListener('change',e=>{if(e.target.dataset.dayin==null)return;const v=e.target.value;if(/^20\d\d-\d\d-\d\d$/.test(v)){ui.day=v>TD()?v:'';ui.la=ui.le='';ui.ck='';for(const b of document.querySelectorAll('.days'))b.dataset.h='';redo()}});$('nextA').onclick=()=>{const o=[...new Set(M.G.filter(g=>g.z===ui.zone&&g.s==='empty').map(g=>g.a))].sort((a,b)=>a-b);if(!o.length)return;ui.aisle=o.find(a=>a>ui.aisle)??o[0];ui.pick='';racks()};
 $('copyA').onclick=async()=>{const t=M.G.filter(g=>g.z===ui.zone&&g.a===ui.aisle&&g.s==='empty').map(g=>'ATC-'+g.id);try{await navigator.clipboard.writeText(t.join('\n'));say(`已复制 ${t.length} 个空位`)}catch(e){say('复制不了：'+t.join('、'))}};
 let tm;$('q').oninput=()=>{clearTimeout(tm);tm=setTimeout(find,200)};$('tq').oninput=$('tf').onchange=$('ts').onchange=()=>{ui.limit=20;transfer()};$('more').onclick=()=>{ui.limit+=20;transfer()};
 $('asgN').addEventListener('focusin',()=>{ui.trAt=Date.now()});$('asgB').addEventListener('change',e=>{const k=e.target.dataset.pk;if(!k)return;for(const x of k.split(' '))e.target.checked?pk.add(x):pk.delete(x);assignV();document.querySelector(`#asgB [data-pk="${k}"]`)?.focus({preventScroll:true})});$('asgH').addEventListener('change',e=>{ui.aw=e.target.value;assignV()});
