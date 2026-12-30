@@ -292,7 +292,7 @@ function countV(){
   $('cT').innerHTML='<thead><tr><th>编号</th><th>目标库位</th><th>商品</th><th>原有</th><th>移入</th><th>应有</th><th>系统现在</th><th>实盘</th><th>谁盘的</th><th>结果</th></tr></thead><tbody>'+ord.map(c=>`<tr${c.st==='bad'||c.st==='again'||c.off&&c.st==='new'?' class="w"':''}><td>${c.no&&cOpen(c)?c.no:''}</td><td>ATC-${esc(c.to)}</td><td data-no>${esc(c.name.slice(0,28))}</td><td>${c.b??''}</td><td>+${F(c.q)}</td><td>${c.b==null?'':F(c.b+c.q)}</td><td>${F(c.sys)}</td><td>${c.r.map(x=>F(x.n)).join(' / ')}</td><td data-no>${esc(c.r.map(x=>x.w||'?').join(' / ')||cWho(c))}</td><td>${ST[c.st]}</td></tr>`).join('')+'</tbody>';
 }
 // 把一个人没做完的任务转给别人；做完的还算原来的人。t：j 移库，a 空位，c 盘点
-const trSel=(t,w)=>`<select data-tr="${t}|${w}" aria-label="转给"><option value="">转给…</option>${[...CREW,'Sabrina',SPARE].filter(x=>x!==w).map(x=>`<option>${x}</option>`).join('')}</select>`;
+const trSel=(t,w)=>`<select data-tr="${t}|${w}" aria-label="转给"><option value="">转给…</option>${[...CREW,SPARE].filter(x=>x!==w).map(x=>`<option>${x}</option>`).join('')}</select>`;
 function handOver(t,w,to){
   const {jobs,ais,es}=taskOf(w),C=t==='c'?cntList().filter(c=>cWho(c)===w&&cOpen(c)):[],no=C.filter(c=>c.by.has(to)||c.r.some(z=>z.w===to));
   const ks=t==='j'?jobs.filter(j=>!fin(j)).map(j=>'job_'+j.sku+'_'+j.to):t==='a'||t==='e'?(t==='e'?es.filter(k=>!aDone(k)):ais).map(k=>'aisle_'+k):C.filter(c=>!no.includes(c)).map(c=>'cnt_'+c.k),put=x=>{for(const k of ks){assign[k]={...assign[k],w:x};save('assign/'+k,assign[k])}redo()};
@@ -300,7 +300,7 @@ function handOver(t,w,to){
 // 分配任务：上面一张表，每人一行、每种任务一列。点一格，下面就是这个人的这种任务，勾好再分
 // 按单子本身勾，不用编号：编号在不同时间打开的页面里会对不上
 const ATY=[['up','小库位 → 大库位'],['down','大库位 → 小库位'],['apart','大库位 → 大库位'],['a','每天巡查'],['e','空位核对']], jkey=j=>'job_'+j.sku+'_'+j.to, pk=new Set;
-const TEAM=[...CREW,'Sabrina',SPARE], openA=k=>!!assign['aisle_'+k]?.w&&!aDone(k);
+const TEAM=[...CREW,SPARE], openA=k=>!!assign['aisle_'+k]?.w&&!aDone(k);
 const allA=p=>[...new Set(M.G.map(g=>p+g.z+p2(g.a)))].sort((x,y)=>{const f=k=>ZONES.indexOf(bare(k).replace(/\d+/,''))*100+ +bare(k).replace(/\D+/,'');return f(x)-f(y)});
 // 可以勾的单：同一个大库位里的两种货放在一起勾
 function rowsOf(t){
@@ -361,8 +361,8 @@ function notes(){
   $('nCk').textContent=bins?`有 ${F(sum(ZONES,'check'))} 个库位在 WMS 里有编号，但是看板一直没见到有货，没有算进空位。`:`有 ${F(sum(ZONES,'check'))} 个库位待核实，没有算进空位。某一层有货的不到六成，或者小库位里某个编号整列都没有记录，就先列为待核实，主要在 WB 第 1 层。`;
 }
 const VIEWS=['overview','inbound','transfer','outbound','notes','mine','assign','count'];
-function route(){let v=VIEWS.includes(location.hash.slice(1).split('&')[0])?location.hash.slice(1).split('&')[0]:'';const staff=!boss();$('n-assign').hidden=$('n-count').hidden=$('upBtn').hidden=!boss();$('who').value=who;
-  if(staff&&(!v||v==='assign'||v==='count'))v='mine';v||='overview';
+function route(){let v=VIEWS.includes(location.hash.slice(1).split('&')[0])?location.hash.slice(1).split('&')[0]:'';const staff=!boss();$('n-assign').hidden=$('n-count').hidden=$('upBtn').hidden=!boss();$('n-mine').hidden=boss();$('who').value=who;
+  if(staff&&(!v||v==='assign'||v==='count'))v='mine';if(!staff&&v==='mine')v='assign';v||='overview';
   for(const a of document.querySelectorAll('nav a')){const on=a.hash==='#'+v;if(on)a.parentNode.scrollLeft=a.offsetLeft-a.parentNode.offsetLeft-40;on?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')}
   const rb=$('rackBox'),home=v==='overview'?$('rackHere'):$('v-inbound');if(rb.parentNode!==home)home.append(rb);
   for(const k of VIEWS)$('v-'+k).hidden=k!==v;return v}
