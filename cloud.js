@@ -33,7 +33,7 @@ let waiting=false;
 function flush(){return sending??=(async()=>{await null;try{for(let ks;(ks=Object.keys(Q).slice(0,80)).length;){const b=ks.map(p=>({p,d:Q[p].d,q:Q[p]}));
     try{await rpc('wh_put',{items:b.map(({p,d})=>({p,d}))},15000)}catch(e){if(e.status>=400&&e.status<500){for(const x of b)if(Q[x.p]===x.q)delete Q[x.p];waiting=false;note();throw e}waiting=true;note();return}
     for(const x of b)if(Q[x.p]===x.q)delete Q[x.p];waiting=false;note()}}finally{sending=null}})()}
-async function write(p,d){if(!big(p)){apply(p,d);fire([p])}if(/^(ticks|diffs|marks|counts|aisles|assign|found|urgent)\//.test(p)){Q[p]={d};note();await flush();return}await put([{p,d}])}
+async function write(p,d){if(!big(p)){apply(p,d);fire([p])}if(/^(ticks|diffs|marks|counts|aisles|assign|found|urgent|zero)\//.test(p)){Q[p]={d};note();await flush();return}await put([{p,d}])}
 const on=(hit,make)=>(next,err)=>{const l={hit,err,send:()=>next(make())};L.push(l);if(ready)l.send()};
 const db={doc:p=>({set:d=>write(p,JSON.parse(JSON.stringify(d))),delete:()=>write(p,null),onSnapshot:on(q=>q===p,()=>snap(p)),
     get:async()=>{if(!big(p))return snap(p);const r=await rpc('wh_get',{paths:[p]});return{id:p,exists:p in r,data:()=>r[p],metadata:{}}}}),
