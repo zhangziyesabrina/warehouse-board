@@ -294,7 +294,14 @@ const picHTML=x=>{const u=picU(x.s,400);return u?`<button class="ph" data-pic="$
 const HK=k=>k==='1001.201'?'转残':k==='1001.202'?'转正':k.startsWith('800')?'差异':k.startsWith('701')?'移库':k.startsWith('110')?'上架':k.startsWith('901')?'库存调整':'库存变更';
 const binT=b=>parse(b)?`<button data-see="${esc(b)}"><b data-no>ATC-${esc(b)}</b></button>`:`<b data-no>${esc(b)}</b>`, binP=b=>parse(b)?'ATC-'+b:b;
 // 最近那一天转进来的，可能同时来自几个库位；只有一笔时才写件数
-const lastE=x=>{const l=(hist.p[x.s]?.e||[]).filter(e=>e[2].split('+').includes(x.b)&&e[1]),d=l.filter(e=>e[0]===l[0][0]);return l.length?[l[0][0],[...new Set(d.flatMap(e=>e[1].split('+')))].join('+'),x.b,d.length===1?d[0][3]:0]:null};
+// IB 不是真正的位置：找不到的货才转到 IB，所以跳过 IB，往前找转进 IB 之前的库位
+const isIB=b=>/^(ATC-)?IB-?\d/.test(b);
+const lastE=x=>{const h=hist.p[x.s]||{},E=h.e||[];let to=[x.b],day='9999',seen=new Set;for(let k=0;k<6;k++){
+    const l=E.filter(e=>e[0]<=day&&e[1]&&e[2].split('+').some(b=>to.includes(b))&&!seen.has(e));if(!l.length)break;
+    const d=l.filter(e=>e[0]===l[0][0]),fr=[...new Set(d.flatMap(e=>e[1].split('+')))],ok=fr.filter(b=>!isIB(b)&&!to.includes(b));
+    if(ok.length)return[l[0][0],ok.join('+'),to.find(b=>d.some(e=>e[2].split('+').includes(b))),d.length===1&&ok.length===1&&fr.length===1?d[0][3]:0];
+    d.forEach(e=>seen.add(e));day=l[0][0];to=fr.filter(isIB);if(!to.length)break}
+  if(day==='9999')return null;const b=(h.b||[]).filter(b=>!isIB(b[0])&&b[1]<=day).sort((p,q)=>q[1].localeCompare(p[1]))[0];return b?[b[1],b[0],'',0]:null};
 const histHTML=(E,id)=>E.length?`<details class="hx" data-hx="${esc(id)}"><summary>历史记录 ${E.length} 条</summary><ol>${E.map(e=>`<li><span data-no>${md(e[0])}</span> <b data-no>${esc(e[1].split('+').filter(Boolean).map(binP).join('、')||'—')} → ${esc(e[2].split('+').filter(Boolean).map(binP).join('、')||'—')}</b> <span>${F(e[3])} 件</span> <span class="mute">${HK(e[4])}</span></li>`).join('')}</ol></details>`:'';
 function lostHTML(x){
   const H=hist.p[x.s]||{e:[],b:[]},le=lastE(x),lf=le?le[1].split('+'):[],pd=new Map(H.b);
@@ -302,7 +309,7 @@ function lostHTML(x){
   const bt=(b,q)=>`<button data-see="${esc(b)}"><b data-no>ATC-${esc(b)}</b>${q?` <span>${F(q)} 件</span>`:''}</button>`;
   return `<article class="job lost${st==='y'?' d':''}">${st?'':w?`<p class="fw${w===my()?' me':''}"><span>${w} 去找</span> <span data-no>${md(eff(fKey(x)))}</span></p>`:'<p class="fw no">还没分</p>'}<div class="jh">${picHTML(x)}<div><h3 data-no>${esc(x.n||x.s)}</h3><p class="mute" data-no>${esc([x.s,...x.c].join(' / '))}</p></div><b class="lq">${F(x.q)} 件</b></div>
   <p><b data-no>${esc(x.b)}</b>${x.g?'':' <span class="why">残品</span>'} <span class="mute">${md(x.d)} 开始记录</span></p>
-  ${le?`<div class="le"><p><b><span>最后一次在这里，先找：</span></b></p><div class="row lb">${lf.map(binT).join('')}<span>${md(le[0])} 转到 ${esc(x.b)}${le[3]?`，${F(le[3])} 件`:''}</span></div></div>`:''}
+  ${le?`<div class="le"><p><b><span>最后一次在这里，先找：</span></b></p><div class="row lb">${lf.map(binT).join('')}${le[2]?`<span>${md(le[0])} 转到 ${esc(le[2])}${le[3]?`，${F(le[3])} 件`:''}</span>`:`<span data-no>${md(le[0])}</span>`}</div></div>`:''}
   ${on.length?`<p class="cap">${le?'这些库位现在有同一种货：':'先找这些库位，里面有同一种货：'}</p><div class="row lb">${on.slice(0,6).map(p=>bt(...p)).join('')}${on.length>6?`<span class="mute">还有 ${on.length-6} 个库位</span>`:''}</div>`:''}
   ${hs.length?`<p class="cap">以前放过这里：</p><div class="row lb">${hs.slice(0,8).map(b=>`<button data-see="${esc(b)}"><b data-no>ATC-${esc(b)}</b>${pd.has(b)?` <span data-no>${md(pd.get(b))}</span>`:''}</button>`).join('')}${hs.length>8?`<span class="mute">还有 ${hs.length-8} 个库位</span>`:''}</div>`:''}
   ${histHTML(H.e,fid(x))}
