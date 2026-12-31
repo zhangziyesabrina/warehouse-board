@@ -283,6 +283,11 @@ async function saveLost(l){lost={l,at:Date.now()};const ok=new Set(l.map(fid)),r
   if(rec.length)await db?.doc('log/f'+Date.now()).set({at:Date.now(),r:rec})}
 let lx={};const lIdx=()=>{if(lx.id!==snap.id){const m=new Map;for(const r of snap.rows)if(parse(r[0])){const o=m.get(r[1])||m.set(r[1],new Map).get(r[1]);o.set(r[0],(o.get(r[0])||0)+r[2])}lx={id:snap.id,m}}return lx.m};
 // 商品照片：state/pics 里存 WMS 图片的网址（编码 -> 网址，~ 前面那段），图片直接从 TikTok 读，不存在这里
+const XN=48, shd=s=>{let h=0;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))%9973;return h%XN}, XS={}, got=new Set;let xnm=null,xnL=false,xnV=0;
+const bigGet=async p=>{const r=await db.doc(p).get();return r.exists?r.data():null};
+function needX(ks){if(!db)return;const l=[...new Set(ks.map(shd))].filter(i=>!XS[i]).slice(0,12);if(!l.length)return;for(const i of l)XS[i]=1;
+  Promise.all(l.map(i=>bigGet('base/x'+i).then(d=>{if(d){for(const k in d.p)pics[k]??=d.p[k];for(const k in d.h){hist.p[k]??=d.h[k];got.add(k)}}}).catch(()=>{XS[i]=0}))).then(()=>{if(location.hash.startsWith('#lost'))lostV()})}
+function needN(){if(!db||xnL)return;xnL=true;bigGet('base/xn').then(d=>{if(d){xnm=d.n;xnV++;ixK='';if(location.hash.startsWith('#lost'))lostV()}}).catch(()=>{xnL=false})}
 const picU=(s,w)=>{const u=pics[s];return u&&/^https:\/\/[a-z0-9.-]+\.ttcdn-us\.com\/[\w./-]+$/.test(u)?`${u}~tplv-fhlh96nyum-resize-jpeg:${w}:${w}.jpeg`:''};
 const picHTML=x=>{const u=picU(x.s,400);return u?`<button class="ph" data-pic="${esc(x.s)}" aria-label="放大照片"><img src="${esc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer"></button>`:`<a class="ph no" target="_blank" rel="noopener noreferrer" href="https://www.google.com/search?udm=2&q=${encodeURIComponent(x.n||x.s)}">上网看照片</a>`};
 // 历史：state/hist 是从 WMS 库存日志整理的，不含操作人。e: [日期, 从, 到, 件数, 类型]，新的在前；b: [货架库位, 最后一次的日期]
@@ -290,6 +295,7 @@ const HK=k=>k==='1001.201'?'转残':k==='1001.202'?'转正':k.startsWith('800')?
 const binT=b=>parse(b)?`<button data-see="${esc(b)}"><b data-no>ATC-${esc(b)}</b></button>`:`<b data-no>${esc(b)}</b>`, binP=b=>parse(b)?'ATC-'+b:b;
 // 最近那一天转进来的，可能同时来自几个库位；只有一笔时才写件数
 const lastE=x=>{const l=(hist.p[x.s]?.e||[]).filter(e=>e[2].split('+').includes(x.b)&&e[1]),d=l.filter(e=>e[0]===l[0][0]);return l.length?[l[0][0],[...new Set(d.flatMap(e=>e[1].split('+')))].join('+'),x.b,d.length===1?d[0][3]:0]:null};
+const histHTML=(E,id)=>E.length?`<details class="hx" data-hx="${esc(id)}"><summary>历史记录 ${E.length} 条</summary><ol>${E.map(e=>`<li><span data-no>${md(e[0])}</span> <b data-no>${esc(e[1].split('+').filter(Boolean).map(binP).join('、')||'—')} → ${esc(e[2].split('+').filter(Boolean).map(binP).join('、')||'—')}</b> <span>${F(e[3])} 件</span> <span class="mute">${HK(e[4])}</span></li>`).join('')}</ol></details>`:'';
 function lostHTML(x){
   const H=hist.p[x.s]||{e:[],b:[]},le=lastE(x),lf=le?le[1].split('+'):[],pd=new Map(H.b);
   const on=[...(lIdx().get(x.s)||[])].sort((p,q)=>q[1]-p[1]),now=new Set(on.map(p=>p[0])),hs=[...new Set([...Object.values(moves).filter(m=>m.sku===x.s&&m.v!=='bad').flatMap(m=>[m.to,m.from]),...H.b.map(b=>b[0]),...(x.h||[])])].filter(b=>!now.has(b)&&!lf.includes(b)&&parse(b)).sort((p,q)=>(pd.get(q)||'').localeCompare(pd.get(p)||'')),ot=lost.l.filter(y=>y.s===x.s&&y.b!==x.b),st=fSt(x),f=found[fid(x)],w=fWho(x),id=fid(x);
@@ -299,7 +305,7 @@ function lostHTML(x){
   ${le?`<div class="le"><p><b><span>最后一次在这里，先找：</span></b></p><div class="row lb">${lf.map(binT).join('')}<span>${md(le[0])} 转到 ${esc(x.b)}${le[3]?`，${F(le[3])} 件`:''}</span></div></div>`:''}
   ${on.length?`<p class="cap">${le?'这些库位现在有同一种货：':'先找这些库位，里面有同一种货：'}</p><div class="row lb">${on.slice(0,6).map(p=>bt(...p)).join('')}${on.length>6?`<span class="mute">还有 ${on.length-6} 个库位</span>`:''}</div>`:''}
   ${hs.length?`<p class="cap">以前放过这里：</p><div class="row lb">${hs.slice(0,8).map(b=>`<button data-see="${esc(b)}"><b data-no>ATC-${esc(b)}</b>${pd.has(b)?` <span data-no>${md(pd.get(b))}</span>`:''}</button>`).join('')}${hs.length>8?`<span class="mute">还有 ${hs.length-8} 个库位</span>`:''}</div>`:''}
-  ${H.e.length?`<details class="hx" data-hx="${esc(fid(x))}"><summary>历史记录 ${H.e.length} 条</summary><ol>${H.e.map(e=>`<li><span data-no>${md(e[0])}</span> <b data-no>${esc(e[1].split('+').filter(Boolean).map(binP).join('、')||'—')} → ${esc(e[2].split('+').filter(Boolean).map(binP).join('、')||'—')}</b> <span>${F(e[3])} 件</span> <span class="mute">${HK(e[4])}</span></li>`).join('')}</ol></details>`:''}
+  ${histHTML(H.e,fid(x))}
   ${ot.length?`<p class="cap">这些地方也有：</p><p>${ot.map(y=>`<b data-no>${esc(y.b)}</b> <span>${F(y.q)} 件</span>`).join('　')}</p>`:''}
   ${on.length||hs.length||ot.length||le?'':'<p class="cap">货架上没有同一种货，也没有以前的记录。</p>'}
   ${st==='y'?`<p class="asg"><span>找到了 ✓</span> <span data-no>${esc(f.w||'')} ${md(dayOf(f.at))}</span></p>${f.snap!==snap.id?'<p class="why">库存更新过，WMS 里还没改。</p>':''}`:(st==='n'?`<p class="why"><span>没找到</span> <span data-no>${esc(f.w||'')} ${md(dayOf(f.at))}</span></p>`:'')}
@@ -308,23 +314,25 @@ function lostHTML(x){
 const byLost=(x,y)=>(fSt(x)==='y')-(fSt(y)==='y')||y.q-x.q||(x.s<y.s?-1:1);
 const FCARD=()=>card('怎么找货','',[['找','先去“最后一次在这里”的库位找，再看它的左右、上下和地上。没有，再去以前放过的库位找。'],['查','用 PDA 扫商品，核对编码和件数。'],['交','找到以后拿到前台交给 Sabrina，点「找到了」。']],[['找不到','点「没找到」，Sabrina 会看到。'],['件数不够','先把找到的拿到前台，告诉 Sabrina 差几件。']]);
 // 查任何一种货在哪：库存里有的，列出库位和怎么走；库存是 0 的，用看板记下的最后库位。past：编码 -> [名称, 条码, 最后的库位, 哪天还在]
-let ixK='',ix=[];const allIdx=()=>{if(ixK===snap.id+'|'+past.at)return ix;ixK=snap.id+'|'+past.at;const m=new Map;for(const [k,v] of Object.entries(snap.names))m.set(k,{s:k,n:v[0],c:v[1]||[]});
+let ixK='',ix=[];const allIdx=()=>{if(ixK===snap.id+'|'+past.at+'|'+xnV)return ix;ixK=snap.id+'|'+past.at+'|'+xnV;const m=new Map;for(const [k,v] of Object.entries(snap.names))m.set(k,{s:k,n:v[0],c:v[1]||[]});
   const bb=new Map;for(const r of base.rows)(bb.get(r[1])||bb.set(r[1],new Set).get(r[1])).add(r[0]);
   for(const [k,v] of Object.entries(base.names))if(!m.has(k))m.set(k,{s:k,n:v[0],c:v[1]||[],z:1,p:[...(bb.get(k)||[])],d:''});
-  for(const [k,v] of Object.entries(past.p))if(!snap.names[k])m.set(k,{s:k,n:v[0],c:v[1]||[],z:1,p:v[2],d:v[3]});return ix=[...m.values()].map(x=>({...x,t:(x.s+' '+x.n+' '+x.c.join(' ')).toLowerCase()}))};
+  for(const [k,v] of Object.entries(past.p))if(!snap.names[k])m.set(k,{s:k,n:v[0],c:v[1]||[],z:1,p:v[2],d:v[3]});for(const k in xnm||{})if(!m.has(k))m.set(k,{s:k,n:xnm[k][0],c:xnm[k][1]?[xnm[k][1]]:[],z:1,p:[],d:''});return ix=[...m.values()].map(x=>({...x,t:(x.s+' '+x.n+' '+x.c.join(' ')).toLowerCase()}))};
 function seekHTML(q){
+  needN();
   const I=allIdx(),ex=I.filter(x=>x.s===q||x.c.some(c=>c.toLowerCase()===q)),w=q.split(/\s+/),hit=ex.length?ex:I.filter(x=>w.every(k=>x.t.includes(k))),lk=new Set(lost.l.map(x=>x.s));
   const byB=parse(q.toUpperCase())?(M.now.get(q.toUpperCase())||[]).map(r=>r[1]):[],L=(byB.length?I.filter(x=>byB.includes(x.s)):hit).sort((x,y)=>(x.z||0)-(y.z||0));
   if(!L.length)return{ks:new Set,h:`<p class="nf"><b>库存里没有这个货。</b></p>${/^\d{6,}$/.test(q)?'<p>可能是库存已经变成 0。把编码发给 Sabrina，查 WMS 库存日志里最后的库位。</p>':'<p>换个编码、条码，或者名称里的一个词再试。</p>'}`};
-  return{ks:new Set(L.map(x=>x.s)),h:L.slice(0,10).map(x=>{const on=[...(lIdx().get(x.s)||[])].sort((p,r)=>r[1]-p[1]),H=hist.p[x.s]?.b||[],od=x.z?[...new Set([...(x.p||[]),...H.map(b=>b[0])])]:[];
-    return `<article class="job lost sk"><div class="jh">${picHTML(x)}<div><h3 data-no>${esc(x.n||x.s)}</h3><p class="mute" data-no>${esc([x.s,...x.c].join(' / '))}</p></div><b class="lq">${F(on.reduce((s,p)=>s+p[1],0))} 件</b></div>${on.length?on.slice(0,ui.sk===x.s?99:5).map(p=>`<div class="wh"><button data-see="${esc(p[0])}"><b data-no>ATC-${esc(p[0])}</b></button><b>${F(p[1])} 件</b><span>${where(p[0])}</span></div>`).join('')+(on.length>5&&ui.sk!==x.s?`<button data-sk="${esc(x.s)}">还有 ${on.length-5} 个库位</button>`:''):`<p class="why">${x.z?'系统里库存是 0。实物可能还在最后的库位附近。':'不在货架上，看下面的找货记录。'}</p>`}${od.length?`<p class="cap">最后放过这里${x.d?`（<span data-no>${md(x.d)}</span>）`:''}：</p>`+od.slice(0,5).map(b=>`<div class="wh"><button data-see="${esc(b)}"><b data-no>ATC-${esc(b)}</b></button><span>${where(b)}</span></div>`).join(''):''}</article>`}).join('')+(L.length>10?`<p class="mute">还有 ${F(L.length-10)} 种符合，请输入得更具体。</p>`:'')}}
+  needX(L.slice(0,10).map(x=>x.s));
+  return{ks:new Set(L.map(x=>x.s)),h:L.slice(0,10).map(x=>{const on=[...(lIdx().get(x.s)||[])].sort((p,r)=>r[1]-p[1]),H=hist.p[x.s]?.b||[],HE=hist.p[x.s]?.e||[],pd=new Map(H),nw=new Set(on.map(p=>p[0])),od=[...new Set([...(x.z?x.p||[]:[]),...H.map(b=>b[0])])].filter(b=>!nw.has(b)).sort((p,r)=>(pd.get(r)||x.d||'').localeCompare(pd.get(p)||x.d||'')),lost1=lost.l.filter(y=>y.s===x.s);
+    return `<article class="job lost sk"><div class="jh">${picHTML(x)}<div><h3 data-no>${esc(x.n||x.s)}</h3><p class="mute" data-no>${esc([x.s,...x.c].join(' / '))}</p></div><b class="lq">${F(on.reduce((s,p)=>s+p[1],0))} 件</b></div>${on.length?on.slice(0,ui.sk===x.s?99:5).map(p=>`<div class="wh"><button data-see="${esc(p[0])}"><b data-no>ATC-${esc(p[0])}</b></button><b>${F(p[1])} 件</b><span>${where(p[0])}</span></div>`).join('')+(on.length>5&&ui.sk!==x.s?`<button data-sk="${esc(x.s)}">还有 ${on.length-5} 个库位</button>`:''):`<p class="why">${x.z?'系统里库存是 0。实物可能还在最后的库位附近。':'不在货架上，看下面的找货记录。'}</p>`}${lost1.length?`<p class="cap">这些地方也有：</p><p>${lost1.map(y=>`<b data-no>${esc(y.b)}</b> <span>${F(y.q)} 件</span>`).join('　')}</p>`:''}${od.length?`<p class="cap">${on.length?'以前放过这里：':'最后放过这里，从最近的开始找：'}</p>`+(on.length?`<div class="row lb">${od.slice(0,10).map(b=>`<button data-see="${esc(b)}"><b data-no>ATC-${esc(b)}</b>${pd.has(b)?` <span data-no>${md(pd.get(b))}</span>`:''}</button>`).join('')}</div>`:od.slice(0,5).map(b=>`<div class="wh"><button data-see="${esc(b)}"><b data-no>ATC-${esc(b)}</b></button>${pd.get(b)||x.d?`<b data-no>${md(pd.get(b)||x.d)}</b>`:''}<span>${where(b)}</span></div>`).join('')):''}${histHTML(HE,'q_'+x.s)}</article>`}).join('')+(L.length>10?`<p class="mute">还有 ${F(L.length-10)} 种符合，请输入得更具体。</p>`:'')}}
 function lostV(){
   const op=lost.l.filter(x=>fSt(x)!=='y'),me=boss()?[]:fMine(my()),q=$('lq').value.trim().toLowerCase().replace(/^atc-/,''),sk=q.length>1?seekHTML(q):null;if(!ui.lg||ui.lw!==who||ui.lg==='me'&&!me.length){ui.lw=who;ui.lg=me.length?'me':'m'}
   const g=ui.lg,L=(q?lost.l.filter(x=>sk?.ks.has(x.s)||(x.s+x.n+x.c.join()+x.b).toLowerCase().includes(q)):g==='me'?me:lost.l.filter(x=>lgOf(x.b)===g)).sort(byLost),lm=ui.ll||=20;
   $('lH').textContent=lost.at?`还有 ${F(op.length)} 种货要找`:'找货';
   $('lS').textContent=boss()?'系统里有这些货，但是不在货架上。在每一种货下面选名字，就是谁去找。':'系统里有这些货，但是不在货架上。写着你名字的，由你去找。';$('lC').innerHTML=me.length&&!q?FCARD():'';$('lCopy').hidden=!boss();
   $('lK').innerHTML=(me.length?`<button data-lg="me" aria-pressed="${!q&&g==='me'}">分给我的 ${me.length}</button>`:'')+LG.map(([k,t])=>`<button data-lg="${k}" aria-pressed="${!q&&k===g}"><span${k==='o'?'':' data-no'}>${t}</span> <span data-no>${F(op.filter(x=>lgOf(x.b)===k).length)}</span></button>`).join('');
-  $('lX').hidden=!!q;$('lR').innerHTML=sk?sk.h+(L.length?'<h2 class="rest">也在找货清单里</h2>':''):'';
+  $('lX').hidden=!!q;{const h=sk?sk.h+(L.length?'<h2 class="rest">也在找货清单里</h2>':''):'';if(ui.sh!==h){ui.sh=h;const op=[...document.querySelectorAll('#lR details[open]')].map(e=>e.dataset.hx);$('lR').innerHTML=h;for(const e of document.querySelectorAll('#lR details'))if(op.includes(e.dataset.hx))e.open=true}}
   const H=q&&!L.length?' ':!lost.at?'<p>还没有找货清单。请上传一次库存明细。</p>':L.slice(0,lm).map(lostHTML).join('')||'<p>这一类现在没有货要找。</p>';if(ui.lh!==H||!$('lB').firstChild){ui.lh=H;const op=[...document.querySelectorAll('#lB details[open]')].map(e=>e.dataset.hx);$('lB').innerHTML=H;for(const e of document.querySelectorAll('#lB details'))if(op.includes(e.dataset.hx))e.open=true}$('lMore').hidden=L.length<=lm}
 function lostPick(w){
   const row=x=>{const k=fKey(x),on=pk.has(k),o=fWho(x),st=fSt(x);return`<label class="pr${on?' on':''}"><input type="checkbox" data-pk="${k}"${on?' checked':''}><span class="pm">${picU(x.s,100)?`<img class="th" src="${esc(picU(x.s,100))}" alt="" loading="lazy" referrerpolicy="no-referrer">`:''}<b data-no>${esc(x.n||x.s)}</b><small data-no>${esc(x.s)}　${esc(x.b)}</small>${st==='n'?`<small class="why"><span>没找到</span> <span data-no>${esc(found[fid(x)].w||'')} ${md(dayOf(found[fid(x)].at))}</span></small>`:''}</span><span class="pq">${F(x.q)} 件</span>${o&&!st?`<em data-no>${o}<br>${md(eff(k))}</em>`:'<em></em>'}</label>`};
@@ -586,8 +594,8 @@ async function connect(){
   d.collection('log').onSnapshot(s=>{logs=Object.fromEntries(s.docs.map(x=>[x.id,x.data()]));redo()},err);
   d.collection('moves').onSnapshot(s=>{moves=Object.fromEntries(s.docs.map(x=>[x.id,x.data()]));live=true;$('off').hidden=true;redo()},err);
   d.doc('state/past').onSnapshot(s=>{if(s.exists){past=s.data();redo()}},err);
-  d.doc('state/hist').onSnapshot(s=>{if(s.exists){hist=s.data();redo()}},err);
-  d.doc('state/pics').onSnapshot(s=>{if(s.exists){pics=s.data().p||{};redo()}},err);
+  d.doc('state/hist').onSnapshot(s=>{if(s.exists){{const x=s.data();hist={...x,p:{...Object.fromEntries([...got].map(k=>[k,hist.p[k]])),...x.p}}}redo()}},err);
+  d.doc('state/pics').onSnapshot(s=>{if(s.exists){pics={...pics,...s.data().p};redo()}},err);
   d.doc('state/dims').onSnapshot(s=>{if(s.exists){dims=s.data().d||{};redo()}},err);
   d.doc('state/bins').onSnapshot(s=>{if(s.exists){bins=s.data();redo()}},err);
   d.doc('state/settings').onSnapshot(s=>{if(s.exists){cfg={...cfg,...s.data()};redo()}},err);
@@ -637,7 +645,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)r
   else if(t.id==='cCopy'){const x=['目标库位\t货品编码\t货品名称\t原有\t移入\t应有\t系统现在\t第一次实盘\t谁盘的\t第二次实盘\t谁盘的',...cntList().map(c=>['ATC-'+c.to,/^\d+$/.test(c.sku)?'="'+c.sku+'"':c.sku,c.name,c.b??'',c.q,c.b==null?'':c.b+c.q,c.sys,c.r[0]?.n??'',c.r[0]?.w??'',c.r[1]?.n??'',c.r[1]?.w??''].join('\t'))].join('\n');navigator.clipboard.writeText(x).then(()=>toast('已复制，可以直接粘贴到 Excel'),()=>toast('浏览器不允许复制，请换个浏览器再试'))}
   else if(d.unj){for(const j of taskOf(d.unj).jobs.filter(j=>!fin(j)))setAsg('job_'+j.sku+'_'+j.to,'');redo()}
   else if(d.unf){for(const x of fTask(d.unf).filter(x=>!fSt(x)))setAsg(fKey(x),'');redo()}
-  else if(d.pic){const x=lost.l.find(y=>y.s===d.pic),D=$('pv');$('pvI').src=picU(d.pic,1000);$('pvT').textContent=x?x.n+'　'+x.s:d.pic;D.showModal()}
+  else if(d.pic){const x=lost.l.find(y=>y.s===d.pic)||allIdx().find(y=>y.s===d.pic),D=$('pv');$('pvI').src=picU(d.pic,1000);$('pvT').textContent=x?x.n+'　'+x.s:d.pic;D.showModal()}
   else if(t.id==='pvX')$('pv').close()
   else if(d.sk){ui.sk=d.sk;lostV()}
   else if(d.lg){ui.lg=d.lg;ui.ll=20;$('lq').value='';lostV()}
