@@ -299,7 +299,7 @@ const isIB=b=>/^(ATC-)?IB-?\d/.test(b);
 const lastE=x=>{const h=hist.p[x.s]||{},E=h.e||[];let to=[x.b],day='9999',seen=new Set;for(let k=0;k<6;k++){
     const l=E.filter(e=>e[0]<=day&&e[1]&&e[2].split('+').some(b=>to.includes(b))&&!seen.has(e));if(!l.length)break;
     const d=l.filter(e=>e[0]===l[0][0]),fr=[...new Set(d.flatMap(e=>e[1].split('+')))],ok=fr.filter(b=>!isIB(b)&&!to.includes(b));
-    if(ok.length)return[l[0][0],ok.join('+'),to.find(b=>d.some(e=>e[2].split('+').includes(b))),d.length===1&&ok.length===1&&fr.length===1?d[0][3]:0];
+    if(ok.length)return[l[0][0],ok.join('+'),to.find(b=>d.some(e=>e[2].split('+').includes(b))),d.length===1&&ok.length===fr.length?d[0][3]:0];
     d.forEach(e=>seen.add(e));day=l[0][0];to=fr.filter(isIB);if(!to.length)break}
   if(day==='9999')return null;const b=(h.b||[]).filter(b=>!isIB(b[0])&&b[1]<=day).sort((p,q)=>q[1].localeCompare(p[1]))[0];return b?[b[1],b[0],'',0]:null};
 const histHTML=(E,id)=>E.length?`<details class="hx" data-hx="${esc(id)}"><summary>历史记录 ${E.length} 条</summary><ol>${E.map(e=>`<li><span data-no>${md(e[0])}</span> <b data-no>${esc(e[1].split('+').filter(Boolean).map(binP).join('、')||'—')} → ${esc(e[2].split('+').filter(Boolean).map(binP).join('、')||'—')}</b> <span>${F(e[3])} 件</span> <span class="mute">${HK(e[4])}</span></li>`).join('')}</ol></details>`:'';
