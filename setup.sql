@@ -34,7 +34,7 @@ declare r text := public.wh_role(k); i jsonb; p text; d jsonb; begin
   for i in select * from jsonb_array_elements(items) loop
     p := i->>'p'; d := nullif(i->'d', 'null'::jsonb);
     if p is null or p !~ '^[a-z]+(/[A-Za-z0-9_-]{1,80}){1,3}$' or length(d::text) > 600000 then raise exception 'bad item'; end if;
-    if r <> 'admin' and (p !~ '^(ticks|diffs|marks)/[A-Za-z0-9_-]{1,80}$' or length(d::text) > 2000) then raise exception 'not allowed' using errcode = '42501'; end if;
+    if r <> 'admin' and (p !~ '^(ticks|diffs|marks|counts|aisles|found)/[A-Za-z0-9_-]{1,80}$' or length(d::text) > 8000) then raise exception 'not allowed' using errcode = '42501'; end if;
     if d is null and p ~ '^(snaps|base)/' then delete from public.wh_docs where path = p;
     else insert into public.wh_docs (path, data, v) values (p, d, nextval('public.wh_v'))
       on conflict (path) do update set data = excluded.data, v = excluded.v, at = now(); end if;
