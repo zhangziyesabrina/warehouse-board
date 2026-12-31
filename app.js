@@ -113,7 +113,7 @@ const sum=(zs,k)=>zs.reduce((s,z)=>s+(M.stat[z]?.[k]||0),0);
 /* ---------- 画面 ---------- */
 const mover=j=>{const m=j.left.find(m=>ticked(m)&&!isMine(m));return m&&ticks[tid(m)].w||''};
 const SPW=['一个小库位就装得下，搬走能空出这个大库位','两种货很像，找货慢，有空再分开','吃的和化学品、香水、护肤品放在一起，要分开','两种货加起来太满，要分开'];
-const SPG=[[2,'第二步：食品和化学品分开','怕串味、怕漏，早点做。'],[3,'第三步：太满的分开','两种货加起来超过大库位的 85%。'],[1,'最后：长得像的分开','不急，人手有空再做。没分开之前，拿货时核对编码最后 4 位。']];
+const SPG=[[2,'食品和化学品分开','怕串味、怕漏，早点做。'],[3,'太满的分开','两种货加起来超过大库位的 85%。'],[1,'长得像的分开，不急','不急，人手有空再做。没分开之前，拿货时核对编码最后 4 位。']];
 const asgT=j=>{const k=jkey(j),d=dueOf(k);return(jobOf(j)===my()?'分给我的':`分给 ${esc(jobOf(j))}`)+(d<TD()?`，${md(d)} 没做完`:d>TD()?`，${md(d)} 做`:'')};
 function spHTML(j){
   const s=j.sp,m=j.left[0],on=ticked(m);
@@ -220,21 +220,23 @@ function transfer(){
   list();const b=$('fixN');if(b&&box){b.value=keepN;if(foc)b.focus()}
 }
 function list(){
-  const f=$('tf').value==='wait'?'done':$('tf').value||'ready',q=$('tq').value.trim().toLowerCase().replace(/^atc-/,'');
-  $('tH').textContent=`${F(M.ready.length)} 单可以直接移，另有 ${F(M.check.length)} 单要先核对`;$('useZ').checked=!!cfg.z;
-  const dn=Object.values(moves);for(const [k,t] of [['ready',`要移的 ${F(M.ready.length)}`],['check',`先核对 ${F(M.check.length)}`],['split',`要分开 ${F(M.split.length)}`],['diff',`数量不对 ${F(Object.keys(diffs).length)}`],['done',`已完成 ${F(total(dn).g+M.wait.length)}`]]){const b=$('b-'+k);b.textContent=t;b.setAttribute('aria-pressed',k===f)}
+  const f={wait:'done',check:'ready',split:'down'}[$('tf').value]||$('tf').value||'ready',q=$('tq').value.trim().toLowerCase().replace(/^atc-/,'');
+  // 三类和“分配任务”用同一个 rowsOf 算，两边数字一定一样
+  const dn=Object.values(moves),C={ready:sumOf('up'),down:sumOf('down'),apart:sumOf('apart')};$('useZ').checked=!!cfg.z;
+  $('tH').textContent=`还有 ${F(C.ready.n+C.down.n+C.apart.n)} 单没做完`;$('tS').textContent=C[f]?`这一类 ${F(C[f].n)} 单：已经分了 ${F(C[f].g)} 单，还没分 ${F(C[f].n-C[f].g)} 单`:'';
+  for(const [k,t] of [['ready',`小库位 → 大库位 ${F(C.ready.n)}`],['down',`大库位 → 小库位 ${F(C.down.n)}`],['apart',`大库位 → 大库位 ${F(C.apart.n)}`],['diff',`数量不对 ${F(Object.keys(diffs).length)}`],['done',`已完成 ${F(total(dn).g+M.wait.length)}`]]){const b=$('b-'+k);b.textContent=t;b.setAttribute('aria-pressed',k===f)}
   $('ts').hidden=$('zl').hidden=f==='done'||f==='diff';
-  if(f==='split'){$('ts').hidden=$('zl').hidden=$('more').hidden=true;const l=M.split.filter(j=>!q||(j.sku+j.name+j.left[0].from+(j.sp.keep?.k||'')).toLowerCase().includes(q)),a=l.filter(j=>!j.sp.why),b=l.filter(j=>j.sp.why);
+  if(f==='down'||f==='apart'){$('ts').hidden=$('zl').hidden=$('more').hidden=true;const l=M.split.filter(j=>kind(j)===f).filter(j=>!q||(j.sku+j.name+j.left[0].from+(j.sp.keep?.k||'')).toLowerCase().includes(q)),ub=new Set(l.filter(j=>!j.sp.why).map(j=>j.left[0].from)),a=f==='down'?l.filter(j=>ub.has(j.left[0].from)):[],b=l.filter(j=>!a.includes(j));
     $('jobs').innerHTML=!Object.keys(dims).length?'<p>还没有商品尺寸。请在 WMS 的“货品管理”里导出，用“更新库存”上传。</p>':(a.length?`<div class="first"><h3>先做这 ${a.length} 单，能空出 ${new Set(a.map(j=>j.left[0].from)).size} 个大库位</h3><p>整个大库位只放了一点点货，搬到小库位就行。</p></div>`+a.map(jobHTML).join(''):'')+SPG.map(([w,t,n])=>{const g=b.filter(j=>j.sp.why===w);return g.length?`<h3 class="rest">${t}，${g.length} 单</h3><p class="mute">${n}</p>`+g.map(jobHTML).join(''):''}).join('')||'<p>没有要分开的。</p>';return}
   if(f==='diff'){$('more').hidden=true;$('jobs').innerHTML=diffHTML(q);return}
   if(f==='done'){$('more').hidden=true;
     const W=M.wait.filter(j=>!q||(j.sku+j.name+j.to+j.mv.map(m=>m.from).join()).toLowerCase().includes(q)).sort((a,b)=>Math.max(...b.left.map(m=>ticks[tid(m)].at))-Math.max(...a.left.map(m=>ticks[tid(m)].at)));
-    $('jobs').innerHTML=(W.length?`<div class="day"><h3>刚做完 ${F(W.length)} 单</h3><p>已经不会再推给别人。更新库存后，WMS 里没移的会回到“要移的”。</p></div>`+W.map(jobHTML).join(''):'')+doneHTML(dn.filter(m=>m.v!=='bad'&&!half(m)).filter(m=>!q||(m.sku+m.name+m.from+m.to).toLowerCase().includes(q)))||(W.length?'':'<p>还没有整单做完的移库。</p>');return}
+    $('jobs').innerHTML=(W.length?`<div class="day"><h3>刚做完 ${F(W.length)} 单</h3><p>已经不会再推给别人。更新库存后，WMS 里没移的会重新出现。</p></div>`+W.map(jobHTML).join(''):'')+doneHTML(dn.filter(m=>m.v!=='bad'&&!half(m)).filter(m=>!q||(m.sku+m.name+m.from+m.to).toLowerCase().includes(q)))||(W.length?'':'<p>还没有整单做完的移库。</p>');return}
   const cmp={few:0,walk:(a,b)=>a.mv[0].from<b.mv[0].from?-1:1,most:(a,b)=>b.mv.length-a.mv.length||a.all-b.all}[$('ts').value];
-  let l=M[f].filter(j=>!q||(j.sku+j.name+j.to+j.mv.map(m=>m.from).join()).toLowerCase().includes(q));
+  let l=[...M.ready,...M.check].filter(j=>!q||(j.sku+j.name+j.to+j.mv.map(m=>m.from).join()).toLowerCase().includes(q));
   if(cmp)l=l.slice().sort(cmp);l=[...l.filter(j=>!notMine(j)),...l.filter(notMine)];
-  const A=f==='ready'?l.filter(isTop):[],B=l.filter(j=>!A.includes(j)),open=A.flatMap(j=>j.left.filter(m=>!ticked(m))),nb=open.length,nq=open.reduce((s,m)=>s+m.q,0);
-  $('jobs').innerHTML=(A.length?`<div class="first"><h3>先移这 ${A.length} 单</h3><p>只要搬 <b>${F(nq)}</b> 件，就能空出 <b>${F(nb)}</b> 个小库位</p></div>`+A.map(jobHTML).join('')+(B.length?`<h3 class="rest">其他可以移的 ${F(B.length)} 单</h3>`:''):'')+B.slice(0,ui.limit).map(jobHTML).join('')||'<p>没有符合的商品。</p>';$('more').hidden=B.length<=ui.limit;
+  const A=l.filter(isTop),ck=j=>!!j.why.length,B=[...l.filter(j=>!A.includes(j)&&!ck(j)),...l.filter(ck)],bn=B.filter(j=>!ck(j)).length,sh=B.slice(0,ui.limit),open=A.flatMap(j=>j.left.filter(m=>!ticked(m))),nb=open.length,nq=open.reduce((s,m)=>s+m.q,0);
+  $('jobs').innerHTML=(A.length?`<div class="first"><h3>先移这 ${A.length} 单</h3><p>只要搬 <b>${F(nq)}</b> 件，就能空出 <b>${F(nb)}</b> 个小库位</p></div>`+A.map(jobHTML).join(''):'')+(bn?`<h3 class="rest">其他可以移的 ${F(bn)} 单</h3>`:'')+sh.filter(j=>!ck(j)).map(jobHTML).join('')+(sh.some(ck)?`<h3 class="rest">要先核对的 ${F(B.length-bn)} 单</h3>`+sh.filter(ck).map(jobHTML).join(''):'')||'<p>没有符合的商品。</p>';$('more').hidden=B.length<=ui.limit;
 }
 // 巡查：分到的巷道整条看一遍。marks 里 t:1 是巡查点的：used 空位里有货，odd 混进了别的货，fixed 已放回去
 // 空位核对用同样的巷道，编号前面加 E_，和巡查互不影响
@@ -324,8 +326,9 @@ const ATY=[['up','小库位 → 大库位'],['down','大库位 → 小库位'],[
 const TEAM=[...CREW,SPARE], openA=k=>!!assign['aisle_'+k]?.w&&!aDone(k);
 const allA=p=>[...new Set(M.G.map(g=>p+g.z+p2(g.a)))].sort((x,y)=>{const f=k=>ZONES.indexOf(bare(k).replace(/\d+/,''))*100+ +bare(k).replace(/\D+/,'');return f(x)-f(y)});
 // 可以勾的单：同一个大库位里的两种货放在一起勾
+const sumOf=t=>{const l=rowsOf(t).flatMap(r=>r.js),g=l.filter(j=>jobOf(j)).length;return{n:l.length,g}};
 function rowsOf(t){
-  if(t==='up')return[...M.ready.filter(isTop),...M.ready.filter(j=>!isTop(j)),...M.check.filter(j=>j.to)].map(j=>({js:[j]}));
+  if(t==='up')return[...M.ready.filter(isTop),...M.ready.filter(j=>!isTop(j)),...M.check.filter(j=>j.to),...M.check.filter(j=>!j.to)].map(j=>({js:[j],no:!j.to})); // no：还没有目标库位，不能分
   const m=new Map;for(const j of M.split)if(kind(j)===t){const b=j.left[0].from;(m.get(b)||m.set(b,[]).get(b)).push(j)}return[...m.values()].map(js=>({js}))}
 // 要先做的：和“移库”页红色的一样。小→大是“先移”的 10 单，大→小是能空出大库位的
 const urg=(r,t)=>t==='up'?isTop(r.js[0]):t==='down'&&r.js.some(j=>j.sp.why===0);
@@ -335,11 +338,13 @@ function pickHTML(t,w){
       return `<div class="zr"><button data-pz="${l.map(k=>'aisle_'+k).join(' ')}" aria-pressed="${l.every(k=>pk.has('aisle_'+k))}">${z} 全选</button><div>${l.map(k=>{const o=t==='a'?!!ow(k):openA(k),r=aRecent(k),dd=dueOf('aisle_'+k);return`<button class="ch${o?' o':r?' r':''}" data-pk="aisle_${k}" aria-pressed="${pk.has('aisle_'+k)}"><b data-no>${bare(k)}</b><small${o?' data-no':''}>${o?(aDone(k)?'✓ ':'')+(t==='a'?ow(k)+(only(k)?' 1天':''):assign['aisle_'+k].w+(dd!==TD()?' '+md(dd):'')):r?'✓ 看过':'没分'}</small></button>`}).join('')}</div></div>`}).join('')}
   const all=rowsOf(t).map(r=>({...r,ks:r.js.map(jkey),w:[...new Set(r.js.map(jobOf).filter(Boolean))]})),free=all.filter(r=>!r.w.length),got=all.filter(r=>r.w.length);
   const row=r=>{const j=r.js[0],fr=j.left.filter(m=>!ticked(m)),q=r.js.reduce((s,j)=>s+j.left.reduce((n,m)=>n+(ticked(m)?0:m.q),0),0),on=r.ks.every(k=>pk.has(k)),as=[...new Set(fr.map(m=>m.from.split('-')[0]))];
+    if(r.no)return `<div class="pr no"><i></i><span class="pm"><b>${fr.length} 个小库位</b><small data-no>${esc(j.name.slice(0,60))}</small><small class="why">还没有合适的目标库位，不能分</small></span><span class="pq">${F(q)} 件</span><em></em></div>`;
     return `<label class="pr${on?' on':''}${urg(r,t)?' u':''}"><input type="checkbox" data-pk="${r.ks.join(' ')}"${on?' checked':''}><span class="pm"><b>${urg(r,t)?`<i class="tag">${t==='up'?'先移':'先做'}</i>`:''}${t==='up'?(fr.length===1?`<span data-no>ATC-${esc(fr[0].from)}</span>`:`<span>${fr.length} 个小库位</span>`)+` → <span data-no>ATC-${esc(j.to)}</span>`:`<span data-no>ATC-${esc(j.left[0].from)}</span> → <span>${t==='down'?'空的小库位':j.sp.kind==='same'?'有同款的大库位':'空的大库位'}</span>`}</b>${r.js.map(j=>`<small data-no>${esc(j.name.slice(0,60))}</small>`).join('')}${t==='up'?`<small data-no>${as.join('、')}</small>`:''}${t==='up'&&j.why.length?`<small class="why">${esc(j.why.join('；'))}</small>`:''}</span><span class="pq">${F(q)} 件</span>${r.w.length?`<em data-no>${r.w.join('、')}<br>${md(eff(r.ks.find(k=>assign[k]?.w)))}</em>`:'<em></em>'}</label>`};
-  const fr1=j=>j.left.filter(m=>!ticked(m)),cnt=l=>l.reduce((s,r)=>s+r.js.length,0),sec=(l,ti,sub,red)=>!l.length?'':`<div class="gh${red?' first':''}"><div><h3>${ti}</h3>${sub?`<p>${sub}</p>`:''}</div><button data-pz="${l.flatMap(r=>r.ks).join(' ')}" aria-pressed="${l.every(r=>r.ks.every(k=>pk.has(k)))}">全勾这 ${cnt(l)} 单</button></div>`+l.map(row).join('');
+  const fr1=j=>j.left.filter(m=>!ticked(m)),cnt=l=>l.reduce((s,r)=>s+(r.no?0:r.js.length),0),sec=(l,ti,sub,red)=>!l.length?'':`<div class="gh${red?' first':''}"><div><h3>${ti}</h3>${sub?`<p>${sub}</p>`:''}</div>${cnt(l)?`<button data-pz="${l.filter(r=>!r.no).flatMap(r=>r.ks).join(' ')}" aria-pressed="${l.every(r=>r.no||r.ks.every(k=>pk.has(k)))}">全勾这 ${cnt(l)} 单</button>`:''}</div>`+l.map(row).join('');
   const U=free.filter(r=>urg(r,t)),O=free.filter(r=>!urg(r,t)),uq=U.reduce((s,r)=>s+r.js.reduce((s,j)=>s+fr1(j).reduce((s,m)=>s+m.q,0),0),0);
-  const body=t==='up'?sec(U,`先移这 ${U.length} 单`,`只要搬 ${F(uq)} 件，就能空出 ${F(U.reduce((s,r)=>s+fr1(r.js[0]).length,0))} 个小库位`,1)+sec(O.filter(r=>!r.js[0].why.length),'其他可以移的，不急')+sec(O.filter(r=>r.js[0].why.length),'要先核对的','看清楚红色的原因再分。')
-    :sec(U,`先做这 ${cnt(U)} 单`,`只要搬 ${F(uq)} 件，就能空出 ${U.length} 个大库位`,1)+[[2,'食品和化学品分开'],[3,'太满的分开'],[1,'长得像的分开，不急']].map(([y,ti])=>sec(O.filter(r=>r.js[0].sp.why===y),ti)).join('');
+  const uT=cnt(all.filter(r=>urg(r,t)));
+  const body=t==='up'?sec(U,uT>U.length?`先移的 ${uT} 单，还有 ${U.length} 单没分`:`先移这 ${U.length} 单`,`只要搬 ${F(uq)} 件，就能空出 ${F(U.reduce((s,r)=>s+fr1(r.js[0]).length,0))} 个小库位`,1)+sec(O.filter(r=>!r.js[0].why.length),'其他可以移的，不急')+sec(O.filter(r=>r.js[0].why.length),'要先核对的','看清楚红色的原因再分。')
+    :sec(U,uT>cnt(U)?`先做的 ${uT} 单，还有 ${cnt(U)} 单没分`:`先做这 ${cnt(U)} 单`,`只要搬 ${F(uq)} 件，就能空出 ${U.length} 个大库位`,1)+[[2,'食品和化学品分开'],[3,'太满的分开'],[1,'长得像的分开，不急']].map(([y,ti])=>sec(O.filter(r=>r.js[0].sp.why===y),ti)).join('');
   return `${free.length?body:'<p>都分完了。</p>'}${got.length?`<h3 class="rest">已经分了的，勾了可以换人</h3>`+got.map(row).join(''):''}`}
 // 取消：只换一天的，只取消那一天，固定的人不动
 function dropA(k){const o=assign[k],V=VD();if(o?.x?.[V]&&o.w){const x={...o.x};delete x[V];assign[k]={...o,x};save('assign/'+k,assign[k])}else setAsg(k,'')}
@@ -351,7 +356,8 @@ function assignV(){
   const cell=(p,k,o,d)=>`<td><button data-cell="${p}|${k}"${p===w&&k===t?' aria-pressed="true"':''} class="${o?'o':d?'d':''}">${o?`<b>${F(o)}</b>${d?`<small>做完 ${F(d)}</small>`:'<small>还没做</small>'}`:d?`<b>✓</b><small>做完 ${F(d)}</small>`:'<b>＋</b>'}</button></td>`;
   $('asgT').innerHTML=`<thead><tr><th>员工</th>${ATY.map(([,n])=>`<th>${n}</th>`).join('')}<th>盘点</th></tr></thead><tbody>`+TEAM.map(p=>{const {jobs,ais,es}=taskOf(p),mc=C.filter(c=>cWho(c)===p&&eff('cnt_'+c.k)===VD()),mo=mc.filter(cOpen).length;
     return `<tr${p===w?' class="on"':''}><th data-no>${p}</th>${['up','down','apart'].map(k=>{const l=jobs.filter(j=>kind(j)===k),d=l.filter(fin).length;return cell(p,k,l.length-d,d)}).join('')}${[['a',ais],['e',es]].map(([k,l])=>{const d=l.filter(aDone).length;return cell(p,k,l.length-d,d)}).join('')}<td><a href="#count">${mo?F(mo):mc.length?'✓':'–'}</a></td></tr>`}).join('')
-    +`</tbody><tfoot><tr><th>还没分</th>${['up','down','apart'].map(k=>{const l=rowsOf(k),u=l.filter(r=>urg(r,k)).flatMap(r=>r.js).filter(j=>!jobOf(j)).length;return`<td>${F(l.flatMap(r=>r.js).filter(j=>!jobOf(j)).length)}${u?`<small class="uc">${k==='up'?'先移':'先做'} ${F(u)}</small>`:''}</td>`}).join('')}<td>${F(A.filter(k=>!ow(k)).length)}</td><td>${F(E.filter(k=>!openA(k)&&!aRecent(k)&&!aRecent(bare(k))).length)}</td><td>${F(C.filter(c=>cOpen(c)&&!cWho(c)).length)}</td></tr></tfoot>`;
+    +(()=>{const co=C.filter(cOpen),X=[...['up','down','apart'].map(k=>{const y=sumOf(k),u=rowsOf(k).filter(r=>urg(r,k)).flatMap(r=>r.js).filter(j=>!jobOf(j)).length;return[y.g,y.n-y.g,u?`<small class="uc">${k==='up'?'先移':'先做'} ${F(u)}</small>`:'']}),[A.filter(ow).length,A.filter(k=>!ow(k)).length,''],[E.filter(openA).length,E.filter(k=>!openA(k)&&!aRecent(k)&&!aRecent(bare(k))).length,''],[co.filter(cWho).length,co.filter(c=>!cWho(c)).length,'']];
+      return `</tbody><tfoot><tr><th>一共</th>${X.map(([g,u])=>`<td>${F(g+u)}</td>`).join('')}</tr><tr class="s"><th>已经分了</th>${X.map(([g])=>`<td>${F(g)}</td>`).join('')}</tr><tr class="s"><th>还没分</th>${X.map(([,u,s])=>`<td>${F(u)}${s}</td>`).join('')}</tr></tfoot>`})();
   $('asgH').innerHTML=`<span>分给</span> <select id="aWho" aria-label="分给">${TEAM.map(p=>`<option${p===w?' selected':''}>${p}</option>`).join('')}</select>`;
   $('asgK').innerHTML=ATY.map(([k,n])=>`<button data-aty="${k}" aria-pressed="${k===t}">${n}</button>`).join('');
   $('asgB').innerHTML=pickHTML(t,w);
