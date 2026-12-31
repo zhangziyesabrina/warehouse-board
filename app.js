@@ -333,7 +333,7 @@ function sendU(items,w,q){const at=Date.now(),ks=[];items.forEach((x,i)=>{const 
 const HV=()=>location.hash.slice(1).split('&')[0];
 const uM=v=>{const I=allIdx(),one=c=>{const q=c.toLowerCase();return I.find(x=>x.s===q||x.c.some(b=>b.toLowerCase()===q))},tk=v.split(/[\s,，;；]+/).filter(Boolean),hit=tk.map(one),code=/^[A-Za-z0-9_-]{6,}$/;return hit.some(Boolean)||tk.every(c=>code.test(c)&&/\d/.test(c))?tk.map((c,i)=>hit[i]||(code.test(c)?{s:c,n:''}:null)).filter(Boolean):[{s:'',n:v}]};
 function uPv(){const v=$('uI').value.trim();let H='';if(v.length>1){let L=uM(v),pickx=false;if(L.length===1&&!L[0].s){const ws=v.toLowerCase().split(/\s+/);L=allIdx().filter(x=>{const t=(x.s+' '+x.n+' '+x.c.join(' ')).toLowerCase();return ws.every(w=>t.includes(w))}).slice(0,5);pickx=true}
-    needN();needX(L.map(x=>x.s));H=(pickx?`<p class="mute">${L.length?'点一下，选要找的货：':'没有找到这个名称。'}</p>`:'')+L.map(x=>{const p=(x.p||[]).slice(0,3).map(y=>'ATC-'+y[0]).join('、'),b=`${picU(x.s,100)?`<img class="th" src="${esc(picU(x.s,100))}" alt="" referrerpolicy="no-referrer">`:''}<span><b data-no>${esc(x.n||x.s)}</b><small data-no>${esc(x.s)}${p?'　'+esc(p):''}</small>${x.n?p?'':'<small class="why">货架上没有库存</small>':'<small class="why">库存里没有这个编码，请核对一下。</small>'}</span>`;return pickx?`<button class="up" data-up="${esc(x.s)}">${b}</button>`:`<div class="up">${b}</div>`}).join('')}
+    needN();needX(L.map(x=>x.s));H=(pickx?`<p class="mute">${L.length?'点一下，选要找的货：':'没有找到这个名称。'}</p>`:'')+L.map(x=>{const p=[...(lIdx().get(x.s)||[])].sort((y,z)=>z[1]-y[1]).slice(0,3).map(y=>`ATC-${y[0]} · ${F(y[1])}`).join('、'),b=`${picU(x.s,100)?`<img class="th" src="${esc(picU(x.s,100))}" alt="" referrerpolicy="no-referrer">`:''}<span><b data-no>${esc(x.n||x.s)}</b><small data-no>${esc(x.s)}${p?'　'+esc(p):''}</small>${x.n?p?'':'<small class="why">货架上没有库存</small>':'<small class="why">库存里没有这个编码，请核对一下。</small>'}</span>`;return pickx?`<button class="up" data-up="${esc(x.s)}">${b}</button>`:`<div class="up">${b}<button data-uv="${esc(x.s)}">看库位和历史</button></div>`}).join('')+'<button id="uC" class="bk">← 清空，返回</button>'}
   if($('uP').dataset.h!==H){$('uP').dataset.h=H;$('uP').innerHTML=H}}
 function urgV(v){
   const all=uL(),me=my(),B=boss(),mine=!B&&me?all.filter(u=>u.w===me&&uOpen(u)):[],back=B?all.filter(u=>!uOpen(u)):[];
@@ -669,6 +669,8 @@ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)r
   else if(t.id==='ub'){$('lq').value='';if(HV()==='lost')render();else location.hash='lost';scrollTo(0,0)}
   else if(t.id==='rBk'){location.hash=ui.from?.h||'overview'}
   else if(t.id==='lBk'){$('lq').value='';render();scrollTo(0,0)}
+  else if(t.id==='uC'){$('uI').value=$('uQ').value='';$('uW').value='';uPv();scrollTo(0,0)}
+  else if(d.uv){$('lq').value=d.uv;$('uI').value='';uPv();ui.ll=20;lostV();scrollTo(0,0)}
   else if(d.up){$('uI').value=d.up;uPv();$('uQ').focus()}
   else if(t.id==='uGo'){const v=$('uI').value.trim(),w=$('uW').value;if(!v){$('uI').focus();return}if(!w){$('uW').focus();toast('请选一个人。');return}const L=uM(v);$('uI').value='';const q=$('uQ').value.trim();$('uQ').value='';sendU([...new Map(L.map(x=>[x.s||x.n,x])).values()],w,/^\d{1,5}$/.test(q)?+q:'')}
   else if(d.uy||d.un){const k=d.uy||d.un,o=found['u_'+k];const put=f=>{if(f)found['u_'+k]=f;else delete found['u_'+k];save('found/u_'+k,f||null);redo()};put({w:my(),at:Date.now(),r:d.uy?'y':'n'});toast(d.uy?'记下了：找到了。':'记下了：没找到。',[],()=>put(o))}
