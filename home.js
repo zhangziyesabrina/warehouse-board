@@ -41,7 +41,7 @@ const shd=s=>{let h=0;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))%9973;r
 /* ---------- 商品轨迹：谁、哪一天、做了什么。x = [分钟, 账号, 种类, 从, 到, 件数] ---------- */
 const OT={R:['收货','Recibió'],P:['上架','Ubicó'],M:['移位','Movió'],K:['拿货','Recogió'],C:['转位置','Cambió'],A:['调整库存','Ajustó'],D:['报少货','Reportó faltante']},X={},Y={},XS={};let XA=0;
 const pl=b=>b.split('+').map(z=>/^ATC-/.test(z)?`<button class="lk2" data-see="${esc(z.slice(4))}">${esc(z)}</button>`:`<span class="nw">${esc(z)}</span>`).join(t('、',', ')),what=x=>{const[,,k,f,o,q]=x,n=q?`${F(q)} ${t('件','pzas')}`:'',c=q?t('，',', ')+n:'';
-  return k==='K'?t(`从 ${pl(f)} 拿${q?'了 '+n:'货'}`,`tomó ${n} de ${pl(f)}`):f&&o?`${pl(f)} → ${pl(o)}${c}`:o?t(`放到 ${pl(o)}${c}`,`a ${pl(o)}${c}`):f?(k==='A'?t(`从 ${pl(f)} 减掉 ${n}`,`quitó ${n} de ${pl(f)}`):t(`从 ${pl(f)} 拿出${c}`,`salió de ${pl(f)}${c}`)):n};
+  return k==='K'?t(`从 ${pl(f)} 拿${q?'了 '+n:'货'}`,`tomó ${n} de ${pl(f)}`):f&&o?`${pl(f)} → ${pl(o)}${c}`:o?t(`放到 ${pl(o)}${c}`,`a ${pl(o)}${c}`):f?(k==='A'?t(`从 ${pl(f)} 减掉 ${n}`,`quitó ${n} de ${pl(f)}`):k==='M'?t(`从 ${pl(f)} 拿下来${c}，准备放到别的库位`,`bajó de ${pl(f)}${c}, para otra ubicación`):t(`从 ${pl(f)} 拿出${c}`,`salió de ${pl(f)}${c}`)):n};
 
 const full=s=>{const l=[...(X[s]||[])],hit=(m,w,k,b,n)=>l.some(x=>x[1]===w&&x[2]===k&&dayOf(x[0]*6e4)===dayOf(m*6e4)&&x[n].split('+').some(y=>bb(y)===b)),add={};
   for(const [b,v] of Object.entries(Y[s]||{}))for(const [m,w,k,n] of [[v[0],v[1],v[2],4],[v[3],v[4],v[5],3]])if(m&&!hit(m,w,k,b,n)){const e=add[m+w+k]??=[m,w,k,'','',0];e[n]+=(e[n]?'+':'')+'ATC-'+b}
@@ -50,6 +50,11 @@ function ops(s,id,db,cb){const i=shd(s);if(!XS[i]&&db){XS[i]=1;get(db,'base/ops'
   if(!has(s))return'';const l=full(s);const ln=x=>`<li class="k${x[2]}"><span class="tm">${md(dayOf(x[0]*6e4))} ${hm(x[0]*6e4)}</span><span><b>${t(...OT[x[2]])}</b>　<b class="who">${esc(x[1]||'?')}</b><small>${what(x)}</small></span></li>`,N=8;
   return`<details class="opx" data-hx="op_${esc(id)}"><summary data-no>${t('商品轨迹','Historial')}${l[0]?`<span class="mute">${t('最近：','Último: ')}${md(dayOf(l[0][0]*6e4))} ${esc(l[0][1])} ${t(...OT[l[0][2]])}</span>`:''}</summary><div data-no>${l.length?`<p class="mute">${t(`最新的在上面，WMS 读到 ${md(dayOf(XA))} ${hm(XA)}`,`Lo más reciente arriba; WMS hasta ${md(dayOf(XA))} ${hm(XA)}`)}</p><ol>${l.slice(0,N).map(ln).join('')}</ol>${l.length>N?`<details data-hx="op2_${esc(id)}"><summary>${t(`更早的 ${l.length-N} 条`,`${l.length-N} anteriores`)}</summary><ol>${l.slice(N).map(ln).join('')}</ol></details>`:''}`:''}</div></details>`}
 const bb=b=>b.replace(/^ATC-/,''),has=s=>!!(X[s]?.length||Y[s]);
+/* ---------- 有新版本就自己刷新：一分钟没人点、没在填东西的时候才刷，每个版本只刷一次 ---------- */
+const V0=+(/v=(\d+)/.exec(document.currentScript?.src||'')||[])[1]||0;let lastT=Date.now();for(const e of ['pointerdown','keydown','scroll'])addEventListener(e,()=>{lastT=Date.now()},{passive:true,capture:true});
+const upd=async()=>{if(document.hidden||!V0)return;try{const h=await(await fetch(location.pathname+'?n='+Date.now(),{cache:'no-store'})).text(),n=+(/home\.js\?v=(\d+)/.exec(h)||[])[1]||0,f=document.activeElement,go=$('msgGo');
+  if(n<=V0||sessionStorage.getItem('wh_v')==n||Date.now()-lastT<6e4||document.querySelector('dialog[open]')||f?.matches?.('input:not([type=checkbox]),textarea,select')&&f.value||go&&go.offsetParent)return;sessionStorage.setItem('wh_v',n);location.reload()}catch(e){}};
+setInterval(upd,120000);document.addEventListener('visibilitychange',()=>setTimeout(upd,1500));
 window.HOME={draw,ops,has,first:s=>{const l=X[s];return l?.length?dayOf(l.at(-1)[0]*6e4):''}};
 document.addEventListener('click',e=>{const b=e.target.closest('#hmB button');if(!b)return;const d=b.dataset;
   if(d.hz)H.zone(d.hz);else if(d.hl)H.lost(d.hl);
