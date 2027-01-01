@@ -283,13 +283,15 @@ const LG=[['m','VLMISS'],['c','VLCANC'],['r','VLREC'],['i','IB'],['p','VLPICK'],
 const fid=x=>x.b.replace(/[^A-Za-z0-9-]/g,'')+'_'+x.s, fKey=x=>'find_'+fid(x), fWho=x=>assign[fKey(x)]?.w||'';
 const fSt=x=>{const f=found[fid(x)];return!f?'':f.r==='y'?'y':f.at>=(assign[fKey(x)]?.at||0)?'n':''}; // 没找到以后重新分，就重新开始
 const fTask=w=>lost.l.filter(x=>fWho(x)===w&&(fSt(x)?dayOf(found[fid(x)].at):eff(fKey(x)))===VD());
-function lostOf(J,num){const m=new Map,t=dayOf(Date.now()),old=new Map(lost.l.map(x=>[fid(x),x])),H=new Map;
+// VLPICK 是拣好等打包的货，当天的是正常的，不用找；隔天还在那里才算。原始清单留在 lostRaw，用来记从哪天开始
+let lostRaw={l:[],at:0};const stuck=x=>!/^VLP(I|A)/i.test(x.b)||x.d<dayOf(Date.now()), setLost=r=>{lostRaw=r;lost={...r,l:(r.l||[]).filter(stuck)}};
+function lostOf(J,num){const m=new Map,t=dayOf(Date.now()),old=new Map(lostRaw.l.map(x=>[fid(x),x])),H=new Map;
   for(const r of [...base.rows,...snap.rows])if(parse(r[0]))(H.get(r[1])||H.set(r[1],new Set).get(r[1])).add(r[0]);
   for(const r of J){const b=String(r['库位编码']).trim(),s=String(r['货品编码']).trim(),q=num(r['总库存']);if(!LRE.test(b)||!/^[A-Za-z0-9_-]{1,50}$/.test(s)||q<=0)continue;
     const g=(r['库存类型']??'良品')==='良品'?1:0,k=b+'|'+s,o=m.get(k);if(o){o.q+=q;o.g&=g;continue}
     m.set(k,{b,s,n:String(r['货品名称']).slice(0,60),c:String(r['货品条码']||'').split(',').map(x=>x.trim()).filter(x=>x&&x!==s).slice(0,3),q,g,w:String(r['货主名称']||'').slice(0,20)})}
   return[...m.values()].map(x=>{const o=old.get(fid(x));return{...x,d:o?.d||t,h:[...new Set([...(o?.h||[]),...(H.get(x.s)||[])])].slice(-8)}})}
-async function saveLost(l){lost={l,at:Date.now()};const ok=new Set(l.map(fid)),rec=[];await db?.doc('state/lost').set(lost);
+async function saveLost(l){setLost({l,at:Date.now()});const ok=new Set(l.map(fid)),rec=[];await db?.doc('state/lost').set(lostRaw);
   for(const [k,f] of Object.entries(found))if(!ok.has(k)&&!k.startsWith('u_')){if(f.r==='y')rec.push({w:f.w||'',d:dayOf(f.at),j:0,n:0,q:0,ok:0,c:0,f:1});delete found[k];save('found/'+k,null)}
   for(const k of Object.keys(assign))if(k.startsWith('find_')&&!ok.has(k.slice(5))){delete assign[k];save('assign/'+k,null)}
   if(rec.length)await db?.doc('log/f'+Date.now()).set({at:Date.now(),r:rec})}
@@ -371,7 +373,7 @@ function lostV(){
   $('lS').textContent=boss()?'系统里有这些货，但是不在货架上。在每一种货下面选名字，就是谁去找。':'系统里有这些货，但是不在货架上。写着你名字的，由你去找。';$('lC').innerHTML=me.length&&!q?FCARD():'';$('lCopy').hidden=!boss();
   $('lK').innerHTML=(me.length?`<button data-lg="me" aria-pressed="${!q&&g==='me'}">分给我的 ${me.length}</button>`:'')+LG.map(([k,t])=>`<button data-lg="${k}" aria-pressed="${!q&&k===g}"><span${k==='o'?'':' data-no'}>${t}</span> <span data-no>${F(op.filter(x=>lgOf(x.b)===k).length)}</span></button>`).join('');
   $('lX').hidden=!!q;$('lBk').hidden=!q;$('uB').hidden=!URG||!boss()||!!q;if(URG&&boss()&&!q)uPv();{const h=sk?sk.h+(L.length?'<h2 class="rest">也在找货清单里</h2>':''):'';if(ui.sh!==h){ui.sh=h;const op=[...document.querySelectorAll('#lR details[open]')].map(e=>e.dataset.hx);$('lR').innerHTML=h;for(const e of document.querySelectorAll('#lR details'))if(op.includes(e.dataset.hx))e.open=true}}
-  const H=q&&!L.length?' ':!lost.at?'<p>还没有找货清单。请上传一次库存明细。</p>':L.slice(0,lm).map(lostHTML).join('')||'<p>这一类现在没有货要找。</p>';if(ui.lh!==H||!$('lB').firstChild){ui.lh=H;const op=[...document.querySelectorAll('#lB details[open]')].map(e=>e.dataset.hx);$('lB').innerHTML=H;for(const e of document.querySelectorAll('#lB details'))if(op.includes(e.dataset.hx))e.open=true}$('lMore').hidden=L.length<=lm}
+  const H=q&&!L.length?' ':!lost.at?'<p>还没有找货清单。请上传一次库存明细。</p>':L.slice(0,lm).map(lostHTML).join('')||(g==='p'?'<p>没有。这里只放隔天还没打包的货，当天拣的是正常的，不用找。</p>':'<p>这一类现在没有货要找。</p>');if(ui.lh!==H||!$('lB').firstChild){ui.lh=H;const op=[...document.querySelectorAll('#lB details[open]')].map(e=>e.dataset.hx);$('lB').innerHTML=H;for(const e of document.querySelectorAll('#lB details'))if(op.includes(e.dataset.hx))e.open=true}$('lMore').hidden=L.length<=lm;needX(L.slice(0,lm).filter(x=>!pics[x.s]).map(x=>x.s))}
 function lostPick(w){
   const row=x=>{const k=fKey(x),on=pk.has(k),o=fWho(x),st=fSt(x);return`<label class="pr${on?' on':''}"><input type="checkbox" data-pk="${k}"${on?' checked':''}><span class="pm">${picU(x.s,100)?`<img class="th" src="${esc(picU(x.s,100))}" alt="" loading="lazy" referrerpolicy="no-referrer">`:''}<b data-no>${esc(x.n||x.s)}</b><small data-no>${esc(x.s)}　${esc(x.b)}</small>${st==='n'?`<small class="why"><span>没找到</span> <span data-no>${esc(found[fid(x)].w||'')} ${md(dayOf(found[fid(x)].at))}</span></small>`:''}</span><span class="pq">${F(x.q)} 件</span>${o&&!st?`<em data-no>${o}<br>${md(eff(k))}</em>`:'<em></em>'}</label>`};
   const op=lost.l.filter(x=>fSt(x)!=='y').sort(byLost),free=op.filter(x=>!fWho(x)||fSt(x)==='n'),got=op.filter(x=>!free.includes(x));
@@ -576,7 +578,7 @@ async function readFile(f){
       rows.push([b.slice(4),s,q,num(r['占用库存']),String(r['批次号']||''),String(r['失效日期']||'').slice(0,10),(r['库存类型']??'良品')==='良品'&&(r['库存状态']??'正常')==='正常'?1:0,String(r['生产批次号']||'')])}
     if(!rows.length)throw new Error('没有找到货架库位，请确认是这个仓库的库存明细。');
     const at=Date.now(),d=new Date(at);pending={id:'s'+at,at,label:`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())} 更新`,rows,names,from:Math.min(f.lastModified||at,at),lost:lostOf(J,num)};
-    {const z=R=>R.map(r=>JSON.stringify(r)).sort().join();if(rows.length===snap.rows.length&&z(rows)===z(snap.rows)){const l=pending.lost;pending=null;await saveLost(l);redo();say(`库存和看板现在的一样，只更新了找货清单：${F(l.length)} 种。`);return}}
+    {const z=R=>R.map(r=>JSON.stringify(r)).sort().join();if(rows.length===snap.rows.length&&z(rows)===z(snap.rows)){const l=pending.lost;pending=null;await saveLost(l);redo();say(`库存和看板现在的一样，只更新了找货清单：${F(l.filter(stuck).length)} 种。`);return}}
     const nb=new Set(rows.map(r=>r[0])).size,ob=new Set(snap.rows.map(r=>r[0])).size;
     say(`${f.name}：${F(nb)} 个库位有货，现在看板是 ${F(ob)} 个。${nb<ob*.8?'少了两成以上，请确认导出的是全部库存。':''}${snap.at&&pending.from<snap.at-6e4?'这份文件比看板现在的库存还旧，请确认没有选错。':''}`,true);
   }catch(e){pending=null;say(e.message||'这个文件读不出来')}
@@ -633,7 +635,7 @@ async function connect(){
   d.collection('aisles').onSnapshot(s=>{aisles=Object.fromEntries(s.docs.map(x=>[x.id,x.data()]));aisOK=true;seenMe();redo()},err);
   d.collection('urgent').onSnapshot(s=>{urgent=Object.fromEntries(s.docs.map(x=>[x.id,x.data()]));redo()},err);
   d.collection('found').onSnapshot(s=>{found=Object.fromEntries(s.docs.map(x=>[x.id,x.data()]));redo()},err);
-  d.doc('state/lost').onSnapshot(s=>{if(s.exists){lost=s.data();redo()}},err);
+  d.doc('state/lost').onSnapshot(s=>{if(s.exists){setLost(s.data());redo()}},err);
   d.collection('log').onSnapshot(s=>{logs=Object.fromEntries(s.docs.map(x=>[x.id,x.data()]));redo()},err);
   d.collection('moves').onSnapshot(s=>{moves=Object.fromEntries(s.docs.map(x=>[x.id,x.data()]));live=true;$('off').hidden=true;redo()},err);
   d.doc('state/past').onSnapshot(s=>{if(s.exists){past=s.data();redo()}},err);
