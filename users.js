@@ -3,7 +3,7 @@
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),zh=()=>document.documentElement.lang!=='es',t=(a,b)=>zh()?a:b;
 const PG=[['mine','我的任务','Mis tareas','点完成、看完了、实盘','Marcar tareas'],['lost','找货','Buscar mercancía','点找到了、没找到','Marcar encontrado'],['transfer','移库','Transferir','点完成、改实际件数','Marcar traslados'],['inbound','货架图找空位','Espacios vacíos','标记空位和占用','Marcar espacios'],['zero','无库存商品','Sin inventario','拿走、放入、改库位','Sacar y agregar'],['assign','分配任务','Asignar tareas','分任务、选谁去找货','Asignar tareas'],['count','盘点','Conteo','分配盘点','Asignar conteos'],['overview','总览','Resumen'],['outbound','出库','Salidas'],['notes','计算说明','Notas']];
 const PRE={work:[['员工','Empleado'],{mine:2,lost:2,transfer:2,inbound:2}],boss:[['老板，只能看','Jefe, solo ver'],{overview:1,lost:1,zero:1}],lead:[['组长，可以分任务','Líder, asigna'],{overview:1,mine:2,lost:2,transfer:2,inbound:2,zero:2,assign:2,count:2}]};
-const OLD=['Bryan','Gynna','Samantha','Yanqi','Kevin'],E={name:['账户名只能用英文字母和数字，2 到 20 位，字母开头。','Use solo letras y números, de 2 a 20, empezando con letra.'],exists:['已经有这个账户了。','Esa cuenta ya existe.'],pw:['密码至少 4 位。','La contraseña necesita al menos 4 caracteres.'],last:['这是最后一个主管账户，不能停用或改成员工。','Es la última cuenta de supervisor.'],self:['不能删除自己。','No puede eliminar su propia cuenta.'],gone:['这个账户已经删除了，请刷新。','La cuenta ya no existe.']};
+const E={name:['账户名只能用英文字母和数字，2 到 20 位，字母开头。','Use solo letras y números, de 2 a 20, empezando con letra.'],exists:['已经有这个账户了。','Esa cuenta ya existe.'],pw:['密码至少 4 位。','La contraseña necesita al menos 4 caracteres.'],last:['这是最后一个主管账户，不能停用或改成员工。','Es la última cuenta de supervisor.'],self:['不能删除自己。','No puede eliminar su propia cuenta.'],gone:['这个账户已经删除了，请刷新。','La cuenta ya no existe.']};
 let D=null,ed=null,msg='',ask='',busy=false;
 const css=`<style>#v-users .uacc{border-top:1px solid var(--line);padding:14px 0;display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap}#v-users .uacc small,#mdg small{display:block;color:var(--mute);font-size:14px}#v-users .uacc b{font-size:18px}
 .uf{background:var(--pale);border-radius:8px;padding:18px;margin-top:16px}.uf label.f{display:block;font-weight:600;margin-top:14px;max-width:420px}.uf label.f input{display:block;width:100%;margin-top:6px;font-weight:400}.uf h3{margin-top:22px}
@@ -17,9 +17,9 @@ const line=()=>msg?`<p class="${msg[0]==='x'?'er':'ok'}" role="status" style="ma
 function draw(){const B=$('usB');if(!B)return;
   if(ed){B.innerHTML=css+form();return}
   if(!D){B.innerHTML=css+`<h2>${t('账户管理','Cuentas')}</h2>`+(line()||`<p>${t('正在读取…','Cargando…')}</p>`);return}
-  const have=new Set(D.users.map(u=>u.n.toLowerCase())),miss=OLD.filter(n=>!have.has(n.toLowerCase()));
+  
   B.innerHTML=css+`<div class="row" style="justify-content:space-between"><h2>${t('账户管理','Cuentas')}</h2><button class="go" data-ue="+">${t('新建账户','Nueva cuenta')}</button></div>${line()}
-  ${miss.length?`<p style="margin-top:14px">${t('这些员工还没有账户，点名字创建：','Empleados sin cuenta; toque para crear:')}</p><div class="row" style="margin-top:8px">${miss.map(n=>`<button data-ue="+${n}">${n}</button>`).join('')}</div>`:''}
+  
   <div style="margin-top:18px">${D.users.map(u=>`<div class="uacc"><span><b>${esc(u.n)}</b>${u.active?'':` <span class="er">${t('已停用','Desactivada')}</span>`}${u.locked?` <span class="er">${t('密码错太多次，锁 5 分钟','Bloqueada 5 min')}</span>`:''}<small>${esc(sum(u))}</small><small>${when(u.last)}</small></span><button data-ue="${esc(u.n)}">${t('修改','Editar')}</button></div>`).join('')}</div>
   ${D.old?`<div class="uf"><h2>${t('旧链接还能用','El enlace anterior sigue activo')}</h2><p>${t('没有账户的人，用旧链接还能进员工的四页。等大家都会用账户登录了，再关掉。关掉以后不能恢复。','Quien tenga el enlace anterior aún entra a las cuatro páginas de empleados. Ciérrelo cuando todos usen su cuenta. No se puede deshacer.')}</p><button style="margin-top:12px" data-uo="1">${ask==='old'?t('确定关掉旧链接','Sí, cerrar'):t('关掉旧链接','Cerrar enlace anterior')}</button></div>`:''}`}
 function form(){const u=ed,me=u.n===WH.me?.n&&!u.new;
