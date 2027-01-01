@@ -161,7 +161,7 @@ const slaKeep=F0=>{const now=new Set(facts().map(f=>f.k)),T=TD(),cut=addD(T,-60)
   const q={};for(const f of F0)if(f.t==='patrol'&&f.d<T){const r=(q[f.d]??={})[f.w]??=[0,0];r[f.s==='ok'?0:1]++}
   for(const d in q){const a=p[d]?Object.values(p[d]).reduce((s,r)=>s+r[0]+r[1],0):0;if(Object.values(q[d]).reduce((s,r)=>s+r[0]+r[1],0)>=a){p[d]=q[d];n++}}
   for(const o of[g,p])for(const d in o)if(d<cut)delete o[d];if(n){slaH={g,p,at:Date.now()};save('state/sla',slaH)}};
-function slaIssues(){const o=[],L=x=>/^VLMISS/.test(x.b)?'miss':/^VLCANC/.test(x.b)?'canc':isIB(x.b)?'ib':'';
+function slaIssues(){const o=[],L=x=>/^VLMISS/.test(x.b)?'miss':/^VLCANC/.test(x.b)?'canc':/^VLREC/.test(x.b)?'rec':isIB(x.b)?'ib':'';
   for(const x of lost.l){const t=L(x);if(!t||fSt(x)==='y')continue;const e=(hist.p[x.s]?.e||[]).find(e=>e[2].split('+').includes(x.b));o.push({t,n:x.n,s:x.s,q:x.q,b:x.b,d:e?e[0]:x.d,w:fWho(x)})}
   for(const d of Object.values(diffs))o.push({t:'diff',n:d.name||'',s:d.sku,q:Math.abs(d.n-d.q),b:'ATC-'+d.from,d:dayOf(d.at),w:''});return o}
 function overview(){window.SLAV?.({T:TD(),F:facts(),H:slaH,I:slaIssues(),at:snap.at,cfg:cfg.sla||{},edit:canUp(),go:canUp()||can('lost')>0,save:x=>{cfg={...cfg,sla:x};saveCfg();redo()},find:s=>{$('lq').value=s;location.hash='lost'}})}
@@ -276,7 +276,7 @@ function dayBar(id,w){
   setH($(id),D.map(d=>`<button data-day="${d}" aria-pressed="${d===V}"><b>${dName(d)}</b><small data-no>${md(d)}</small></button>`).join('')+`<label>别的日期 <input type="date" data-dayin min="${t}" value="${V}"></label>`)}
 const desk=w=>Object.values(marks).filter(m=>m.s==='desk'&&(m.w||'')===w&&dayOf(m.at)===dayOf(Date.now())).map(m=>m.bin).sort();
 // 找货：库存明细里不在货架上的特殊库位（VLMISS、VLCANC、IB 等）。清单在 state/lost，每次上传库存时重建；found/库位_编码 记谁找到了（y）或没找到（n）
-const LG=[['m','VLMISS'],['c','VLCANC'],['i','IB'],['p','VLPICK'],['o','其他']], LRE=/^(VL|(ATC-)?(IB|RB|1B|DMG))/i, lgOf=b=>/^VLMISS/i.test(b)?'m':/^VLCANC/i.test(b)?'c':/^VLPI/i.test(b)?'p':/^VL|DMG/i.test(b)?'o':'i';
+const LG=[['m','VLMISS'],['c','VLCANC'],['r','VLREC'],['i','IB'],['p','VLPICK'],['o','其他']], LRE=/^(VL|(ATC-)?(IB|RB|1B|DMG))/i, lgOf=b=>/^VLMISS/i.test(b)?'m':/^VLCANC/i.test(b)?'c':/^VLREC/i.test(b)?'r':/^VLPI/i.test(b)?'p':/^VL|DMG/i.test(b)?'o':'i';
 const fid=x=>x.b.replace(/[^A-Za-z0-9-]/g,'')+'_'+x.s, fKey=x=>'find_'+fid(x), fWho=x=>assign[fKey(x)]?.w||'';
 const fSt=x=>{const f=found[fid(x)];return!f?'':f.r==='y'?'y':f.at>=(assign[fKey(x)]?.at||0)?'n':''}; // 没找到以后重新分，就重新开始
 const fTask=w=>lost.l.filter(x=>fWho(x)===w&&(fSt(x)?dayOf(found[fid(x)].at):eff(fKey(x)))===VD());
