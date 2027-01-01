@@ -15,7 +15,7 @@ button{cursor:pointer}button.go{background:var(--blue);color:var(--on);border-co
 :focus-visible{outline:3px solid var(--blue);outline-offset:2px}.scroll{overflow-x:auto}.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 [hidden]{display:none!important}b.n{font-variant-numeric:tabular-nums}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-</style></head><body>
+</style><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="仓库看板"><meta name="theme-color" content="#1240e0"></head><body>
 <style>
 header{background:#1240e0;color:#fff}header .in{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;justify-content:space-between;padding-block:10px}
 header strong{font-size:18px}header p{font-size:14px}header button{background:#fff;color:#1240e0;border:0;font-weight:600}
@@ -23,8 +23,8 @@ nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid
 nav a{flex:none;padding:12px 14px;color:var(--ink);text-decoration:none;border-bottom:3px solid transparent}nav a[aria-current]{border-color:var(--blue);color:var(--blue);font-weight:700}
 #msg{background:var(--pale);border-bottom:1px solid var(--line);padding-block:12px}
 </style>
-<header><div class="in"><div><strong>仓库库位看板</strong><p id="asof">正在读取库存…</p></div><div class="row"><select id="who" aria-label="你是谁"><option value="">选名字</option><option>Bryan</option><option>Gynna</option><option>Samantha</option><option>Yanqi</option><option>Kevin</option><option id="oS">Sabrina</option><option>Sabrina2</option></select><button id="lang" data-no>Español</button><button id="upBtn" hidden>更新库存</button></div><input id="file" type="file" accept=".xlsx,.xls,.csv,.json" hidden></div></header>
-<nav><div class="in"><a href="#overview" data-boss>总览</a><a href="#inbound">货架图找空位</a><a href="#transfer">移库</a><a href="#mine" id="n-mine">我的任务</a><a href="#lost" id="n-lost">找货</a><a href="#zero" id="n-zero" data-boss>无库存商品</a><a href="#assign" id="n-assign" hidden>分配任务</a><a href="#count" id="n-count" hidden>盘点</a><a href="#outbound" data-boss>出库</a><a href="#notes" data-boss>计算说明</a></div><button id="ub" hidden></button><button id="rBk" class="bk" hidden>← 返回</button></nav>
+<header><div class="in"><div><strong>仓库库位看板</strong><p id="asof">正在读取库存…</p></div><div class="row"><select id="who" aria-label="你是谁"><option value="">选名字</option><option>Bryan</option><option>Gynna</option><option>Samantha</option><option>Yanqi</option><option>Kevin</option><option id="oS">Sabrina</option><option>Sabrina2</option></select><button id="lang" data-no>Español</button><button id="lkB" data-no hidden>Lark</button><button id="inB" hidden>登录</button><button id="meB" data-no hidden></button><button id="upBtn" hidden>更新库存</button></div><input id="file" type="file" accept=".xlsx,.xls,.csv,.json" hidden></div></header>
+<nav><div class="in"><a href="#overview" data-boss>总览</a><a href="#inbound">货架图找空位</a><a href="#transfer">移库</a><a href="#mine" id="n-mine">我的任务</a><a href="#lost" id="n-lost">找货</a><a href="#zero" id="n-zero" data-boss>无库存商品</a><a href="#assign" id="n-assign" hidden>分配任务</a><a href="#count" id="n-count" hidden>盘点</a><a href="#users" id="n-users" hidden>账户管理</a><a href="#outbound" data-boss>出库</a><a href="#notes" data-boss>计算说明</a></div><button id="ub" hidden></button><button id="rBk" class="bk" hidden>← 返回</button></nav>
 <div id="msg" role="status" hidden><div class="in row"><span id="msgT" style="flex:1 1 260px"></span><button id="msgGo" class="go" hidden>确认更新</button><button id="msgX">关闭</button></div></div>
 <style>
 .kp{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px;margin-top:24px}.kp b{display:block;font-size:clamp(30px,4.4vw,46px);line-height:1.1;font-variant-numeric:tabular-nums}.kp span{font-size:14px;color:var(--mute)}
@@ -117,6 +117,7 @@ body:not(.x).staff :is(#upBtn,#zl,[data-solved],[data-copydiff]){display:none}
 <section><div class="in"><div class="row" style="justify-content:space-between"><h2>每人做了多少</h2><div class="row"><select id="aD" aria-label="时间"><option value="1">今天</option><option value="7">最近 7 天</option><option value="30">最近 30 天</option></select><label class="row">选一天 <input type="date" id="aDay"></label><button id="aCopy">复制到 Excel</button></div></div><p class="mute">选 Sabrina 才会显示，仅供参考，不是考核。名字是员工自己选的，每一单的难度也不一样。“库存核对过”是上传新库存后，系统里确实移了的库位。</p><div class="scroll"><table id="asgP"></table></div></div></section>
 </div>
 <div id="v-count" hidden><section><div class="in"><div class="row" style="justify-content:space-between"><h2>分配盘点</h2><button id="cCopy">复制到 Excel</button></div><p>移完的目标库位，再数一遍一共几件。最好在上传新库存后、开始拣货前做。这里只列最近 7 天移的。</p><div class="days" id="dayC"></div><p class="mute" id="cFree" style="margin-top:6px"></p><p class="why" id="cOff"></p><div class="row frm"><label>从 <input id="c1" type="number" inputmode="numeric" min="1"></label><label>到 <input id="c2" type="number" inputmode="numeric" min="1"></label><label>分给 <select id="aW3"><option>Bryan</option><option>Gynna</option><option>Samantha</option><option>Yanqi</option><option>Kevin</option><option>Sabrina2</option></select></label><button class="go" id="cGo">分配</button></div><div class="scroll" style="margin-top:14px"><table id="cT"></table></div></div></section></div>
+<style>.ro :is([data-op],[data-una1],[data-au],[data-ad],[data-cs],[data-cq],[data-unc],[data-unj],[data-unf],[data-ux],[data-una],[data-une],[data-ticks],[data-tick],[data-fix],[data-solved],[data-mark],[data-tr],#asgP1,.frm){display:none!important}</style>
 <style>#v-zero{
 #z-q{width:100%;min-height:60px;font-size:20px;border:2px solid var(--blue)}
 .zsum{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;padding-block:10px 14px}
@@ -136,6 +137,8 @@ h4{margin:22px 0 6px;font-size:16px}.zhl{border-top:1px solid var(--line);paddin
 #z-to{position:fixed;left:50%;translate:-50% 0;bottom:18px;background:#14181f;color:#fff;padding:12px 18px;border-radius:8px;z-index:9;max-width:92vw}
 }
 .zin{border:2px solid var(--blue);border-radius:8px;padding:10px 12px;margin-top:12px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}</style>
+<div id="noP" hidden><section><div class="in"><h2>还没有给你开页面</h2><p>请找 Sabrina 在账户管理里给你开权限。</p></div></section></div>
+<div id="v-users" hidden><section><div class="in" id="usB"></div></section></div>
 <div id="v-zero" hidden><section><div class="in"><h2>无库存商品</h2><p>系统库存是 0，但是仓库里有实物的货。</p><div data-no style="margin-top:12px"><div><input id="z-q" type="search" autocomplete="off"></div>
 <div class="zsum"><p id="z-tot" role="status"></p><div class="row"><button id="z-csv" data-zt="csv"></button></div></div>
 <div id="z-bd" class="zact" style="margin:0 0 16px" hidden><b id="z-bdT"></b><div class="row"><label><span data-zt="bin"></span><input id="z-bdI" placeholder="ATC-" autocomplete="off"></label><button class="go" id="z-bdG" data-zt="bdGo"></button></div></div>
@@ -164,4 +167,5 @@ h4{margin:22px 0 6px;font-size:16px}.zhl{border-top:1px solid var(--line);paddin
 <footer class="in mute" style="padding-block:24px">空位：WMS 里有这个库位，但是没有库存记录。放货前看一眼现场，放完在货架图上点一下“空”，变成“占用”，别人就不会再放。点错了，再点一下就恢复。</footer>
 <dialog id="pv" aria-label="商品照片"><img id="pvI" alt="商品照片" referrerpolicy="no-referrer"><p id="pvT" data-no></p><button id="pvX">关闭</button></dialog>
 <div id="toast" role="status" hidden><span id="toastT"></span><button id="toastU">撤销</button></div>
-<script src="config.js?v=57"></script><script src="cloud.js?v=57"></script><script src="i18n.js?v=57"></script><script src="zero.js?v=57"></script><script src="app.js?v=57"></script></body></html>
+<script src="config.js?v=58"></script><script src="cloud.js?v=58"></script><script src="i18n.js?v=58"></script><script src="zero.js?v=58"></script><dialog id="mdg" data-no></dialog>
+<script src="users.js?v=58"></script><script src="app.js?v=58"></script></body></html>

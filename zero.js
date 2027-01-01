@@ -5,7 +5,7 @@ es:{title:'Mercancía sin inventario',sub:'El sistema dice 0, pero la mercancía
 };
 const $=i=>document.getElementById(i==='who'?i:'z-'+i),ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}},esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 let L=document.documentElement.lang==='es'?'es':'zh',t=T[L],db,B=null,EV={},names=null,seg='all',lim=40,open='',mode='out',ready=false;
-const team=()=>[...$('who').options].filter(o=>o.value&&!o.disabled).map(o=>o.value),viewOnly=()=>window.WH?.role==='view';
+const team=()=>[...$('who').options].filter(o=>o.value&&!o.disabled).map(o=>o.value),viewOnly=()=>window.WH?.me?WH.can('zero')<2:window.WH?.role==='view';
 const idOf=k=>String(k).replace(/[^A-Za-z0-9-]/g,'-').slice(0,40),pic=(p,w)=>p?`${p}~tplv-fhlh96nyum-resize-jpeg:${w}:${w}.jpeg`:'',img=(g,w)=>g?.p?`<img class="zph" src="${esc(pic(g.p,w))}" alt="" loading="lazy" referrerpolicy="no-referrer">`:`<span class="zph zno">${t.photo}</span>`;
 const nb=b=>{b=String(b||'').trim().toUpperCase().replace(/\s+/g,'');return b&&/^(WA|WB|[A-Z])\d\d-/.test(b)?'ATC-'+b:b},day=a=>{const d=new Date(a),z=n=>String(n).padStart(2,'0');return`${d.getMonth()+1}-${z(d.getDate())} ${d.getHours()}:${z(d.getMinutes())}`};
 // 每一次放入、拿走都单独存一条，两个人同时点也不会互相盖掉
