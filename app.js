@@ -284,7 +284,9 @@ const fid=x=>x.b.replace(/[^A-Za-z0-9-]/g,'')+'_'+x.s, fKey=x=>'find_'+fid(x), f
 const fSt=x=>{const f=found[fid(x)];return!f?'':f.r==='y'?'y':f.at>=(assign[fKey(x)]?.at||0)?'n':''}; // 没找到以后重新分，就重新开始
 const fTask=w=>lost.l.filter(x=>fWho(x)===w&&(fSt(x)?dayOf(found[fid(x)].at):eff(fKey(x)))===VD());
 // VLPICK 是拣好等打包的货，当天的是正常的，不用找；隔天还在那里才算。原始清单留在 lostRaw，用来记从哪天开始
-let lostRaw={l:[],at:0};const stuck=x=>!/^VLP(I|A)/i.test(x.b)||x.d<dayOf(Date.now()), setLost=r=>{lostRaw=r;lost={...r,l:(r.l||[]).filter(stuck)}};
+let flags={},lostRaw={l:[],at:0};const stuck=x=>!/^VLP(I|A)/i.test(x.b)||x.d<dayOf(Date.now()), setLost=r=>{lostRaw=r;const l=(r.l||[]).filter(stuck).map(x=>{const o=/^VLMISS/i.test(x.b)&&flags.o?.[x.s];return o?{...x,fo:o}:x});lost={...r,l:[...l,...(r.at?flags.d||[]:[]).filter(d=>d.m*6e4>r.at&&!l.some(x=>x.s===d.s&&/^VLMISS/i.test(x.b))).map(d=>({b:'VLMISS',s:d.s,n:d.n,c:d.c||[],q:d.q,d:dayOf(d.m*6e4),g:true,fn:d}))]}};
+// 要查的：fo 差异单处理了（offset）但还在 VLMISS；fn 上次上传库存以后新报的少货。state/flags 在读 WMS 日志时写
+const flg=x=>x.fo||x.fn&&fSt(x)!=='y', flgHTML=x=>x.fo?`<div class="flg"><p><b>⚑ <span>已 offset，还没转库位</span></b> <span data-no>${md(dayOf(x.fo[0]*6e4))} ${hm(x.fo[0]*6e4)} ${esc(x.fo[1])}</span></p><p>差异单处理了，但是货还记在 VLMISS。请在 WMS 转到实际库位。</p></div>`:x.fn?`<div class="flg"><p><b>⚑ <span>新报少货，还没处理</span></b> <span data-no>${md(dayOf(x.fn.m*6e4))} ${hm(x.fn.m*6e4)} ${esc(x.fn.w)}　${esc(x.fn.b)}</span></p><p>先去上面这个库位再找一遍。</p></div>`:'';
 function lostOf(J,num){const m=new Map,t=dayOf(Date.now()),old=new Map(lostRaw.l.map(x=>[fid(x),x])),H=new Map;
   for(const r of [...base.rows,...snap.rows])if(parse(r[0]))(H.get(r[1])||H.set(r[1],new Set).get(r[1])).add(r[0]);
   for(const r of J){const b=String(r['库位编码']).trim(),s=String(r['货品编码']).trim(),q=num(r['总库存']);if(!LRE.test(b)||!/^[A-Za-z0-9_-]{1,50}$/.test(s)||q<=0)continue;
@@ -321,7 +323,7 @@ function lostHTML(x){
   const H=hist.p[x.s]||{e:[],b:[]},le=lastE(x),lf=le?le[1].split('+'):[],pd=new Map(H.b);
   const on=[...(lIdx().get(x.s)||[])].sort((p,q)=>q[1]-p[1]),now=new Set(on.map(p=>p[0])),hs=[...new Set([...Object.values(moves).filter(m=>m.sku===x.s&&m.v!=='bad').flatMap(m=>[m.to,m.from]),...H.b.map(b=>b[0]),...(x.h||[])])].filter(b=>!now.has(b)&&!lf.includes(b)&&parse(b)).sort((p,q)=>(pd.get(q)||'').localeCompare(pd.get(p)||'')),ot=lost.l.filter(y=>y.s===x.s&&y.b!==x.b),st=fSt(x),f=found[fid(x)],w=fWho(x),id=fid(x);
   const bt=(b,q)=>`<button class="bt2" data-see="${esc(b)}"><b data-no>ATC-${esc(b)}</b>${q?` <span>${F(q)} 件</span>`:''}</button>`, ad=can('assign')>0&&window.HOME?.has(x.s);
-  return `<article class="job lost${st==='y'?' d':''}">${st?'':w?`<p class="fw${w===my()?' me':''}"><span>${w} 去找</span> <span data-no>${md(eff(fKey(x)))}</span></p>`:'<p class="fw no">还没分</p>'}<div class="jh">${picHTML(x)}<div><h3 data-no>${esc(x.n||x.s)}</h3><p class="mute" data-no>${esc([x.s,...x.c].join(' / '))}</p></div><b class="lq">${F(x.q)} 件</b></div>
+  return `<article class="job lost${st==='y'?' d':''}">${st?'':w?`<p class="fw${w===my()?' me':''}"><span>${w} 去找</span> <span data-no>${md(eff(fKey(x)))}</span></p>`:'<p class="fw no">还没分</p>'}${flg(x)?flgHTML(x):''}<div class="jh">${picHTML(x)}<div><h3 data-no>${esc(x.n||x.s)}</h3><p class="mute" data-no>${esc([x.s,...x.c].join(' / '))}</p></div><b class="lq">${F(x.q)} 件</b></div>
   <p><b data-no>${esc(x.b)}</b>${x.g?'':' <span class="why">残品</span>'} <span class="mute">${md(x.d)} 开始记录</span></p>
   ${le?`<div class="le"><p><b><span>最后一次在这里，先找：</span></b></p><div class="row lb">${lf.map(b=>binT(b)).join('')}${le[2]?`<span><span>${md(le[0])} 转到 ${esc(le[2])}${le[3]?`，${F(le[3])} 件`:''}</span></span>`:`<span data-no>${md(le[0])}</span>`}</div></div>`:''}
   ${on.length?`<p class="cap">${le?'这些库位现在有同一种货：':'先找这些库位，里面有同一种货：'}</p><div class="row lb">${on.slice(0,6).map(p=>bt(...p)).join('')}${on.length>6?`<span class="mute">还有 ${on.length-6} 个库位</span>`:''}</div>`:''}
@@ -371,11 +373,11 @@ function urgV(v){
   $('uB').hidden=!URG||!B||!!$('lq').value.trim();if(!URG||!B)return;uPv();if(!$('uW').options.length)$('uW').innerHTML='<option value="">选名字</option>'+TEAM.map(p=>`<option>${p}</option>`).join('');
   const S=all.slice().reverse().map(u=>`<div class="hv us ${u.f?.r||''}"><span><b data-no>${esc(u.n||u.s)}</b><small data-no>${esc(u.s)}</small>${uOpen(u)?`<small>${u.f?`<span>${u.w} 看到了</span> <span data-no>${hm(u.f.at)}</span>`:`<span>${u.w} 还没看到</span> <span data-no>${hm(u.at)}</span>`}</small>`:`<strong>${u.f.r==='y'?`${u.f.w||u.w} 找到了 ✓`:`${u.f.w||u.w} 没找到`} <span data-no>${hm(u.f.at)}</span></strong>`}</span><button data-ux="${u.k}">${uOpen(u)?'取消':'知道了'}</button></div>`).join('');if($('uS').dataset.h!==S){$('uS').dataset.h=S;$('uS').innerHTML=S}}
 function lostV(){
-  const op=lost.l.filter(x=>fSt(x)!=='y'),me=wk()?fMine(my()):[],q=$('lq').value.trim().toLowerCase().replace(/^atc-/,''),sk=q.length>1?seekHTML(q):null;if(!ui.lg||ui.lw!==who||ui.lg==='me'&&!me.length){ui.lw=who;ui.lg=me.length?'me':'m'}
-  const g=ui.lg,L=(q?lost.l.filter(x=>sk?.ks.has(x.s)||(x.s+x.n+x.c.join()+x.b).toLowerCase().includes(q)):g==='me'?me:lost.l.filter(x=>lgOf(x.b)===g)).sort(byLost),lm=ui.ll||=20;
+  const op=lost.l.filter(x=>fSt(x)!=='y'),me=wk()?fMine(my()):[],q=$('lq').value.trim().toLowerCase().replace(/^atc-/,''),sk=q.length>1?seekHTML(q):null;if(!ui.lg||ui.lw!==who||ui.lg==='me'&&!me.length||ui.lg==='f'&&!lost.l.some(flg)){ui.lw=who;ui.lg=me.length?'me':'m'}
+  const g=ui.lg,L=(q?lost.l.filter(x=>sk?.ks.has(x.s)||(x.s+x.n+x.c.join()+x.b).toLowerCase().includes(q)):g==='me'?me:g==='f'?lost.l.filter(flg):lost.l.filter(x=>lgOf(x.b)===g)).sort(byLost),lm=ui.ll||=20;
   $('lH').textContent=lost.at?`还有 ${F(op.length)} 种货要找`:'找货';
   $('lS').textContent=boss()?'系统里有这些货，但是不在货架上。在每一种货下面选名字，就是谁去找。':'系统里有这些货，但是不在货架上。写着你名字的，由你去找。';$('lC').innerHTML=me.length&&!q?FCARD():'';$('lCopy').hidden=!boss();
-  $('lK').innerHTML=(me.length?`<button data-lg="me" aria-pressed="${!q&&g==='me'}">分给我的 ${me.length}</button>`:'')+LG.map(([k,t])=>`<button data-lg="${k}" aria-pressed="${!q&&k===g}"><span${k==='o'?'':' data-no'}>${t}</span> <span data-no>${F(op.filter(x=>lgOf(x.b)===k).length)}</span></button>`).join('');
+  $('lK').innerHTML=(me.length?`<button data-lg="me" aria-pressed="${!q&&g==='me'}">分给我的 ${me.length}</button>`:'')+(lost.l.some(flg)?`<button data-lg="f" class="fl1" aria-pressed="${!q&&g==='f'}">⚑ <span>要查的</span> <span data-no>${lost.l.filter(flg).length}</span></button>`:'')+LG.map(([k,t])=>`<button data-lg="${k}" aria-pressed="${!q&&k===g}"><span${k==='o'?'':' data-no'}>${t}</span> <span data-no>${F(op.filter(x=>lgOf(x.b)===k).length)}</span></button>`).join('');
   $('lX').hidden=!!q;$('lBk').hidden=!q;$('uB').hidden=!URG||!boss()||!!q;if(URG&&boss()&&!q)uPv();{const h=sk?sk.h+(L.length?'<h2 class="rest">也在找货清单里</h2>':''):'';if(ui.sh!==h){ui.sh=h;const op=[...document.querySelectorAll('#lR details[open]')].map(e=>e.dataset.hx);$('lR').innerHTML=h;for(const e of document.querySelectorAll('#lR details'))if(op.includes(e.dataset.hx))e.open=true}}
   const H=q&&!L.length?' ':!lost.at?'<p>还没有找货清单。请上传一次库存明细。</p>':L.slice(0,lm).map(lostHTML).join('')||(g==='p'?'<p>没有。这里只放隔天还没打包的货，当天拣的是正常的，不用找。</p>':'<p>这一类现在没有货要找。</p>');if(ui.lh!==H||!$('lB').firstChild){ui.lh=H;const op=[...document.querySelectorAll('#lB details[open]')].map(e=>e.dataset.hx);$('lB').innerHTML=H;for(const e of document.querySelectorAll('#lB details'))if(op.includes(e.dataset.hx))e.open=true}$('lMore').hidden=L.length<=lm;needX(L.slice(0,lm).filter(x=>!pics[x.s]).map(x=>x.s))}
 function lostPick(w){
@@ -643,6 +645,7 @@ async function connect(){
   d.collection('log').onSnapshot(s=>{logs=Object.fromEntries(s.docs.map(x=>[x.id,x.data()]));redo()},err);
   d.collection('moves').onSnapshot(s=>{moves=Object.fromEntries(s.docs.map(x=>[x.id,x.data()]));live=true;$('off').hidden=true;redo()},err);
   d.doc('state/past').onSnapshot(s=>{if(s.exists){past=s.data();redo()}},err);
+  d.doc('state/flags').onSnapshot(s=>{flags=s.exists?s.data():{};setLost(lostRaw);redo()},()=>{});
   d.doc('state/hist').onSnapshot(s=>{if(s.exists){{const x=s.data();hist={...x,p:{...Object.fromEntries([...got].map(k=>[k,hist.p[k]])),...x.p}}}redo()}},err);
   d.doc('state/pics').onSnapshot(s=>{if(s.exists){pics={...pics,...s.data().p};redo()}},err);
   d.doc('state/dims').onSnapshot(s=>{if(s.exists){dims=s.data().d||{};redo()}},err);
