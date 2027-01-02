@@ -291,7 +291,7 @@ function lostOf(J,num){const m=new Map,t=dayOf(Date.now()),old=new Map(lostRaw.l
   for(const r of [...base.rows,...snap.rows])if(parse(r[0]))(H.get(r[1])||H.set(r[1],new Set).get(r[1])).add(r[0]);
   for(const r of J){const b=String(r['库位编码']).trim(),s=String(r['货品编码']).trim(),q=num(r['总库存']);if(!LRE.test(b)||!/^[A-Za-z0-9_-]{1,50}$/.test(s)||q<=0)continue;
     const g=(r['库存类型']??'良品')==='良品'?1:0,k=b+'|'+s,o=m.get(k);if(o){o.q+=q;o.g&=g;continue}
-    m.set(k,{b,s,n:String(r['货品名称']).slice(0,60),c:String(r['货品条码']||'').split(',').map(x=>x.trim()).filter(x=>x&&x!==s).slice(0,3),q,g,w:String(r['货主名称']||'').slice(0,20)})}
+    m.set(k,{b,s,n:String(r['货品名称']).slice(0,140),c:String(r['货品条码']||'').split(',').map(x=>x.trim()).filter(x=>x&&x!==s).slice(0,3),q,g,w:String(r['货主名称']||'').slice(0,20)})}
   return[...m.values()].map(x=>{const o=old.get(fid(x));return{...x,d:o?.d||t,h:[...new Set([...(o?.h||[]),...(H.get(x.s)||[])])].slice(-8)}})}
 async function saveLost(l){setLost({l,at:Date.now()});const ok=new Set(l.map(fid)),rec=[];await db?.doc('state/lost').set(lostRaw);
   for(const [k,f] of Object.entries(found))if(!ok.has(k)&&!k.startsWith('u_')){if(f.r==='y')rec.push({w:f.w||'',d:dayOf(f.at),j:0,n:0,q:0,ok:0,c:0,f:1});delete found[k];save('found/'+k,null)}
@@ -530,7 +530,7 @@ function route(){if(crewLink()){$('oS').hidden=$('oS').disabled=true;if(who==='S
   for(const a of document.querySelectorAll('nav a')){const on=a.hash==='#'+v;if(on)a.parentNode.scrollLeft=a.offsetLeft-a.parentNode.offsetLeft-40;on?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')}
   const rb=$('rackBox'),home=$('v-inbound');if(rb.parentNode!==home)home.append(rb);
   for(const k of VIEWS)$('v-'+k).hidden=k!==v;$('rBk').hidden=v!=='inbound'||!ui.from;return v}
-function render(){if(!M)return;const bx=$('fixN'),kv=bx?.value,fo=bx&&document.activeElement===bx;const cq=[...document.querySelectorAll('[data-cq]')].filter(e=>e.value||e===document.activeElement).map(e=>[e.dataset.cq,e.value,e===document.activeElement]),v=route();if(v!=='assign'&&v!=='count')ui.ck='';for(const [id,k] of [['jobs','transfer'],['mineB','mine'],['lB','lost']])if(k!==v)$(id).innerHTML='';({overview,inbound,transfer,outbound,notes,mine:mineV,assign:assignV,count:countV,lost:lostV,zero(){},users(){window.USERS?.()},'':()=>{}})[v]();document.body.classList.toggle('ro',!!v&&v!=='users'&&RO());urgV(v);for(const [k,x,f] of cq){const e=document.querySelector(`[data-cq="${k}"]`);if(e){e.value=x;if(f)e.focus()}}{const b=$('fixN');if(b&&bx){b.value=kv;if(fo)b.focus()}}{const n=my()&&wk()?onDay('',()=>todoN(my())):0;$('n-mine').textContent=n?`我的任务 ${n}`:'我的任务';const m=wk()?fMine(my()).length:0;$('n-lost').textContent=m?`找货 ${m}`:'找货'}
+function render(){if(!M)return;const bx=$('fixN'),kv=bx?.value,fo=bx&&document.activeElement===bx;const cq=[...document.querySelectorAll('[data-cq]')].filter(e=>e.value||e===document.activeElement).map(e=>[e.dataset.cq,e.value,e===document.activeElement]),v=route();if(v!=='assign'&&v!=='count')ui.ck='';for(const [id,k] of [['jobs','transfer'],['mineB','mine'],['lB','lost']])if(k!==v)$(id).innerHTML='';({overview,inbound,transfer,outbound,notes,mine:mineV,assign:assignV,count:countV,lost:lostV,zero(){},users(){window.USERS?.()},'':()=>{}})[v]();$('ft').hidden=v!=='inbound';document.body.classList.toggle('ro',!!v&&v!=='users'&&RO());urgV(v);for(const [k,x,f] of cq){const e=document.querySelector(`[data-cq="${k}"]`);if(e){e.value=x;if(f)e.focus()}}{const b=$('fixN');if(b&&bx){b.value=kv;if(fo)b.focus()}}{const n=my()&&wk()?onDay('',()=>todoN(my())):0;$('n-mine').textContent=n?`我的任务 ${n}`:'我的任务';const m=wk()?fMine(my()).length:0;$('n-lost').textContent=m?`找货 ${m}`:'找货'}
   const old=snap.at?Date.now()-snap.at>864e5:Date.now()-new Date(2026,11,27)>2*864e5;
   $('asof').textContent=!snap.at&&!snap.rows.length?'正在读取库存…':`库存数据：${snap.label}${old&&snap.at?'，已超过一天，请更新':''}${live?'':'，改动暂时只在本机显示'}`}
 const redo=()=>{if(base&&(snap.at||WH.none)){if(ui.hold)return;build();render();window.ZERO?.redraw()}};
@@ -580,7 +580,7 @@ async function readFile(f){
     const num=x=>+String(x).replace(/,/g,'')||0,rows=[],names={};
     for(const r of J){const b=String(r['库位编码']).trim();if(!b.startsWith('ATC-')||!parse(b.slice(4)))continue;const s=String(r['货品编码']).trim(),q=num(r['总库存']);if(!s||q<=0)continue;
       if(/E\+/i.test(s))throw new Error('货品编码变成了科学计数法，请直接用 WMS 导出的原文件，不要先用 Excel 另存。');
-      names[s]??=[String(r['货品名称']).slice(0,60),String(r['货品条码']||'').split(',').map(x=>x.trim()).filter(x=>x&&x!==s)];
+      names[s]??=[String(r['货品名称']).slice(0,140),String(r['货品条码']||'').split(',').map(x=>x.trim()).filter(x=>x&&x!==s)];
       rows.push([b.slice(4),s,q,num(r['占用库存']),String(r['批次号']||''),String(r['失效日期']||'').slice(0,10),(r['库存类型']??'良品')==='良品'&&(r['库存状态']??'正常')==='正常'?1:0,String(r['生产批次号']||'')])}
     if(!rows.length)throw new Error('没有找到货架库位，请确认是这个仓库的库存明细。');
     const at=Date.now(),d=new Date(at);pending={id:'s'+at,at,label:`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())} 更新`,rows,names,from:Math.min(f.lastModified||at,at),lost:lostOf(J,num)};
